@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createExternalBillingAttempt } from "./externalBillingCommands";
-import { canRecordExternalBilling, externalBillingFieldsSchema, externalBillingError } from "./externalBillingContracts";
+import { canRecordExternalBilling, externalBillingFieldsSchema, externalBillingReceiptSchema, externalBillingError } from "./externalBillingContracts";
 
 const id = "00000000-0000-4000-8000-000000000101";
 const work = { id: "E2E-EXTERNAL", contractorAssignmentVersion: 1, workflowCycle: 2, lifecycleVersion: 3 };
@@ -12,7 +12,7 @@ const receipt = { ...fields, applied: true, workOrderId: work.id, operationId: i
 
 test("external billing validates required bounded fields and real dates", () => {
   for (const patch of [{ note: "    " }, { note: "four" }, { note: "x".repeat(1001) }, { invoiceReference: "" },
-    { billingSystem: "a\nb" }, { invoiceReference: "x".repeat(101) }, { billedOn: "2026-02-30" }, { billedOn: "" }]) {
+    { billingSystem: "a\nb" }, { invoiceReference: "x".repeat(101) }, { billedOn: "2026-02-30" }, { billedOn: "" }, { billedOn: null }]) {
     assert.equal(externalBillingFieldsSchema.safeParse({ ...fields, ...patch }).success, false);
   }
   assert.equal(externalBillingFieldsSchema.parse({ ...fields, invoiceReference: "  shared  " }).invoiceReference, "shared");
@@ -46,8 +46,17 @@ test("lost response retry retains exact identity, fields and displayed versions"
 test("successful transport is not success without a matching receipt", async () => {
   for (const patch of [{ workOrderId: "OTHER" }, { operationId: receipt.activityId }, { invoiceReference: "OTHER" },
     { assignmentVersion: 2 }, { workflowCycle: 3 }, { lifecycleVersion: 9 }, { note: "Different note" },
-    { billedOn: "2026-01-02" }, { workOrderStatus: "completed" }]) {
+    { billedOn: "2026-01-02" }, { billedOn: null, billingDateNotRecorded: true, billingDateSource: "capital_close_out" }, { workOrderStatus: "completed" }]) {
     await assert.rejects(createExternalBillingAttempt(work, fields, id)(async () => ({ data: { ...receipt, ...patch }, error: null })), /could not be confirmed/);
+  }
+});
+test("unknown historical date is readable only with explicit capital-closeout provenance", () => {
+  const unknown = { ...receipt, billedOn: null, billingDateNotRecorded: true, billingDateSource: "capital_close_out" };
+  assert.equal(externalBillingReceiptSchema.parse(unknown).billedOn, null);
+  assert.equal(externalBillingReceiptSchema.parse(receipt).billedOn, fields.billedOn);
+  for (const patch of [{ billingDateNotRecorded: undefined }, { billingDateSource: undefined },
+    { billingDateSource: "ordinary_external_billing" }, { billedOn: "2026-01-01" }]) {
+    assert.equal(externalBillingReceiptSchema.safeParse({ ...unknown, ...patch }).success, false);
   }
 });
 test("safe external billing errors never display provider internals", () => {

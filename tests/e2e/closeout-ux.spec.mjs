@@ -62,11 +62,13 @@ for(const width of [1440,320]) {
     expect(reads.some(read=>read.path.endsWith('list_contractor_invoices_rows_v2')&&read.cursor)).toBe(true);
     expect(writes).toHaveLength(0);expect(reportedInvoiceSnapshot(f)).toEqual(before);
     await dialog.getByLabel('Existing billed invoice reference (required)',{exact:true}).fill(`SYNTHETIC-BILLED-${f.work}`);
-    await dialog.getByLabel('Actual billing date (required)',{exact:true}).fill('2026-10-27');
+    await expect(dialog.getByLabel('Actual billing date (required)',{exact:true})).toHaveCount(0);
     await fit(dialog,width);await dialog.screenshot({path:info.outputPath('capital-ready.png')});
     await dialog.getByRole('button',{name:'Close and send to History',exact:true}).click();await expect(dialog).toBeHidden();
     const after=reportedInvoiceSnapshot(f);expect(after.status).toBe('closed');expect(after.invoices).toEqual(before.invoices);
     expect(writes).toHaveLength(1);expect(after.capitalCloseOutEvents).toBe(1);
+    expect(writes[0].p_payload.billedOn).toBeNull();
+    expect(sql(`select billed_on is null from public.work_order_external_billings where work_order_id='${f.work}'`)).toBe('t');
     await page.reload();await expect(page.locator('.app-root')).toBeVisible();
     expect(reportedInvoiceSnapshot(f).status).toBe('closed');
   });

@@ -59,7 +59,7 @@ async function fillValid(dialog) {
   await quoteFor(dialog).fill('SYNTHETIC-APPROVED-QUOTE');
   await dialog.getByRole('checkbox').check();
   await invoiceFor(dialog).fill('SYNTHETIC-EXISTING-BILL');
-  await dateFor(dialog).fill('2026-10-27');
+  await expect(dateFor(dialog)).toHaveCount(0);
 }
 async function verifyHistoryAfterReload(page,f) {
   await expect(page.getByRole('heading',{name:'History',exact:true})).toBeVisible();
@@ -81,9 +81,9 @@ for(const actor of [accounts.manager,accounts.backoffice]) {
     const f=reportedInvoiceFixture('capital_external_quote_unrecorded'),before=reportedInvoiceSnapshot(f),requests=[];
     page.on('request',request=>{if(request.url().includes('/rpc/close_out_capital_v1'))requests.push(request.postDataJSON());});
     await login(page,actor);const dialog=await openCloseOut(page,f);
-    await branch(info,actor,'A.billed.missing-quote','Fill invoice and date, check confirmation, submit twice',
+    await branch(info,actor,'A.billed.missing-quote','Fill invoice, check confirmation, submit twice',
       'Quote reference gets inline feedback/focus, no request and no saved changes',async()=>{
-      await invoiceFor(dialog).fill('SYNTHETIC-EXISTING-BILL');await dateFor(dialog).fill('2026-10-27');
+      await invoiceFor(dialog).fill('SYNTHETIC-EXISTING-BILL');await expect(dateFor(dialog)).toHaveCount(0);
       await dialog.getByRole('checkbox').check();await quoteFor(dialog).fill('   ');
       await submitFor(dialog).click();await expect(dialog.getByRole('alert')).toContainText('Enter the approved quote reference from 7-Eleven');
       await expect(quoteFor(dialog)).toBeFocused();await expect(quoteFor(dialog)).toHaveAttribute('aria-invalid','true');
@@ -94,8 +94,8 @@ for(const actor of [accounts.manager,accounts.backoffice]) {
       if(actor===accounts.manager&&[1440,768,320].includes(width))await screenshot(page,info,'missing-quote');
       return 'Repeated invalid submission blocked; styled input, focus and field association verified';
     });
-    await branch(info,actor,'A.billed.remaining-fields','Correct quote, uncheck/recheck confirmation, clear invoice and date',
-      'Each missing field receives specific feedback and focus; corrected feedback disappears',async()=>{
+    await branch(info,actor,'A.billed.remaining-fields','Correct quote, uncheck/recheck confirmation, clear invoice',
+      'Each remaining required field receives feedback/focus; no actual billing date is requested',async()=>{
       await quoteFor(dialog).fill('Q'.repeat(101));expect((await quoteFor(dialog).inputValue()).length).toBe(100);
       await quoteFor(dialog).fill(' SYNTHETIC-APPROVED-QUOTE / A&B #1 ');await expect(dialog.getByRole('alert')).toHaveCount(0);
       await dialog.getByRole('checkbox').uncheck();await submitFor(dialog).click();
@@ -107,11 +107,10 @@ for(const actor of [accounts.manager,accounts.backoffice]) {
       await expect(dialog.getByRole('alert')).toContainText('Enter the existing billed invoice reference');await expect(invoiceFor(dialog)).toBeFocused();
       await expect(dialog.getByRole('alert')).toBeInViewport({ratio:1});
       if(actor===accounts.manager&&width===1440)await screenshot(page,info,'missing-invoice');
-      await invoiceFor(dialog).fill(' SYNTHETIC-EXISTING-BILL / A&B #1 ');await dateFor(dialog).fill('');await submitFor(dialog).click();
-      await expect(dialog.getByRole('alert')).toContainText('Enter the actual billing date');await expect(dateFor(dialog)).toBeFocused();
-      await expect(dialog.getByRole('alert')).toBeInViewport({ratio:1});
-      if(actor===accounts.manager&&width===1440)await screenshot(page,info,'missing-date');
-      await dateFor(dialog).fill('2026-10-27');await expect(dialog.getByRole('alert')).toHaveCount(0);
+      await invoiceFor(dialog).fill(' SYNTHETIC-EXISTING-BILL / A&B #1 ');
+      await expect(dateFor(dialog)).toHaveCount(0);await expect(dialog.getByRole('alert')).toHaveCount(0);
+      await expect(dialog).toContainText('no billing date is assumed');
+      if(actor===accounts.manager&&[1440,768,320].includes(width))await screenshot(page,info,'reference-only-ready');
       expect(requests).toHaveLength(0);expect(reportedInvoiceSnapshot(f)).toEqual(before);
       const overflow=await dialog.evaluate(el=>{const inner=el.querySelector('.modal-inner');return inner.scrollWidth>inner.clientWidth+1;});
       expect(overflow).toBe(false);
@@ -122,12 +121,15 @@ for(const actor of [accounts.manager,accounts.backoffice]) {
       const after=reportedInvoiceSnapshot(f);expect(after.status).toBe('closed');expect(after.invoices).toEqual(before.invoices);
       expect(after.externalQuoteHandoffs).toBe(1);expect(after.externalBillings).toBe(1);expect(after.capitalCloseOutEvents).toBe(1);
       expect(requests).toHaveLength(1);
-      expect(requests[0].p_payload).toMatchObject({quoteReference:'SYNTHETIC-APPROVED-QUOTE / A&B #1',invoiceReference:'SYNTHETIC-EXISTING-BILL / A&B #1'});
+      expect(requests[0].p_payload).toMatchObject({quoteReference:'SYNTHETIC-APPROVED-QUOTE / A&B #1',invoiceReference:'SYNTHETIC-EXISTING-BILL / A&B #1',billedOn:null});
       const saved=JSON.parse(sql(`select jsonb_build_object('quote',
         (select reference from public.external_capital_quote_handoffs where work_order_id='${f.work}'),
         'invoice',(select invoice_reference from public.work_order_external_billings where work_order_id='${f.work}'),
         'date',(select billed_on from public.work_order_external_billings where work_order_id='${f.work}'))`));
-      expect(saved).toEqual({quote:'SYNTHETIC-APPROVED-QUOTE / A&B #1',invoice:'SYNTHETIC-EXISTING-BILL / A&B #1',date:'2026-10-27'});
+      expect(saved).toEqual({quote:'SYNTHETIC-APPROVED-QUOTE / A&B #1',invoice:'SYNTHETIC-EXISTING-BILL / A&B #1',date:null});
+      const evidence=JSON.parse(sql(`select jsonb_build_object('receipt',result,'actor',actor_id is not null,
+        'confirmedAt',closed_at is not null) from public.work_order_external_billings where work_order_id='${f.work}'`));
+      expect(evidence).toMatchObject({actor:true,confirmedAt:true,receipt:{billedOn:null,billingDateNotRecorded:true,billingDateSource:'capital_close_out'}});
       await verifyHistoryAfterReload(page,f);
     });
   });
@@ -185,12 +187,12 @@ test('existing P1 final invoice needs no external quote and closes without dupli
     const selector=dialog.getByRole('combobox');
     await selector.selectOption(f.sourceQuote);await expect(dialog).toContainText(`Using quote #${f.sourceQuoteNumber}`);
     await expect(invoiceFor(dialog)).toHaveValue(f.sourceQuoteNumber);
-    await dateFor(dialog).fill('2026-10-27');await submitFor(dialog).click();
+    await expect(dateFor(dialog)).toHaveCount(0);await submitFor(dialog).click();
     await expect(dialog.getByRole('alert')).toContainText('A final P1 invoice exists');
     expect(reportedInvoiceSnapshot(f)).toEqual(before);
     await selector.selectOption(f.staffInvoice);await expect(invoiceFor(dialog)).toHaveValue(f.staffNumber);
     expect(reportedInvoiceSnapshot(f)).toEqual(before);
-    await dateFor(dialog).fill('2026-10-27');await screenshot(page,info,'existing-final-invoice');
+    await expect(dateFor(dialog)).toHaveCount(0);await screenshot(page,info,'existing-final-invoice');
     await submitFor(dialog).click();await expect(dialog).toBeHidden();
     const after=reportedInvoiceSnapshot(f);expect(after.status).toBe('closed');expect(after.invoices).toHaveLength(before.invoices.length);
     expect(after.invoices.find(i=>i.invoice_type==='contractor')).toEqual(before.invoices.find(i=>i.invoice_type==='contractor'));
