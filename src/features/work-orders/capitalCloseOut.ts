@@ -9,22 +9,22 @@ const reference = z.string().trim().max(100).refine(value => !/[\u0000-\u001f\u0
 export const capitalCloseOutFieldsSchema = z.object({
   outcome: z.enum(["billed", "send_to_billing"]), confirmed: z.literal(true),
   documentId: z.uuid().nullable(), invoiceVersion: version.nullable(), markQuoteSubmitted: z.boolean(),
-  quoteReference: reference, invoiceReference: reference, billedOn: z.iso.date().nullable(),
+  quoteReference: reference, invoiceReference: reference, billedOn: z.iso.date().nullable().default(null),
 }).strict().superRefine((value, context) => {
   if ((value.documentId === null) !== (value.invoiceVersion === null)
-    || (value.outcome === "billed" && (!value.invoiceReference || !value.billedOn))
+    || (value.outcome === "billed" && !value.invoiceReference)
     || (value.outcome === "send_to_billing" && (value.invoiceReference || value.billedOn))) {
     context.addIssue({ code: "custom", message: "Confirm the outcome and its current document and billing evidence." });
   }
 });
 export type CapitalCloseOutOutcome = z.infer<typeof capitalCloseOutFieldsSchema>["outcome"];
-export type CapitalCloseOutField = "quoteReference" | "markQuoteSubmitted" | "invoiceReference" | "billedOn";
+export type CapitalCloseOutField = "quoteReference" | "markQuoteSubmitted" | "invoiceReference";
 export type CapitalCloseOutFieldError = { field: CapitalCloseOutField; message: string };
 
 /** Field feedback only; the guarded command remains authoritative for eligibility. */
 export function validateCapitalCloseOutForm(input: {
   outcome: CapitalCloseOutOutcome; needsSubmission: boolean; hasDocument: boolean;
-  markQuoteSubmitted: boolean; quoteReference: string; invoiceReference: string; billedOn: string;
+  markQuoteSubmitted: boolean; quoteReference: string; invoiceReference: string;
 }): CapitalCloseOutFieldError | null {
   if (input.needsSubmission && !input.hasDocument) {
     if (!input.quoteReference.trim()) return { field: "quoteReference",
@@ -39,8 +39,6 @@ export function validateCapitalCloseOutForm(input: {
       message: "Enter the existing billed invoice reference. This is separate from the approved quote reference." };
     if (!reference.safeParse(input.invoiceReference).success) return { field: "invoiceReference",
       message: "Use an invoice reference of 100 characters or fewer, without control characters." };
-    if (!z.iso.date().safeParse(input.billedOn).success) return { field: "billedOn",
-      message: "Enter the actual billing date before confirming completed and billed." };
   }
   return null;
 }
@@ -57,7 +55,7 @@ type Transport = (name: "close_out_capital_v1", args: CapitalCloseOutFunctions["
 
 const messages: Record<string, string> = {
   CAPITAL_CLOSE_INVALID_INPUT: "Review the selected outcome, quote, and references before confirming.",
-  CAPITAL_CLOSE_BILLING_REQUIRED: "Enter the existing invoice reference and actual billing date, no later than today (Miami time). Unbilled capitals must go to billing, not History.",
+  CAPITAL_CLOSE_BILLING_REQUIRED: "Enter the existing billed invoice reference and confirm the job is already billed. Unbilled capitals must go to billing, not History.",
   CAPITAL_CLOSE_CAPITAL_ONLY: "This simplified closeout is only for capital jobs, not regular or billing-only work orders.",
   CAPITAL_CLOSE_OPEN_VISIT: "Record the active visit’s actual checkout before confirming completion.",
   CAPITAL_CLOSE_PENDING_UPDATES: "Resolve pending 7-Eleven updates and contractor attention items before closing as billed.",

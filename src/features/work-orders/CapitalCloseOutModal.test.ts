@@ -38,19 +38,22 @@ function setup(overrides: Record<string, unknown> = {}) {
     onClose: () => { closed++; }, onDone: (outcome: string) => completed.push(outcome), onReviewDocument() {}, ...overrides };
   const render = () => h.render("CapitalCloseOutModal", props);
   const submit = (tree: unknown) => uiInvoke(find(tree, node => node.type === "form"), "onSubmit", { preventDefault() {} });
-  const setDate = (tree: unknown) => uiInvoke(find(tree, node => node.props.type === "date"), "onChange", { target: { value: "2026-10-01" } });
-  return { ...h, props, work, render, submit, setDate, sent, completed, closed: () => closed,
+  return { ...h, props, work, render, submit, sent, completed, closed: () => closed,
     setHistory: (next: Record<string, unknown>) => { history = next; }, historyOptions: () => historyOptions,
     setTransport: (next: typeof transport) => { transport = next; }, setActor: (next: typeof actor) => { actor = next; } };
 }
 
 test("capital Close out has exactly two outcomes, defaults to billed, and does not write until confirmation", async () => {
-  const h = setup(); let tree = h.render();
+  const h = setup(); const tree = h.render();
   assert.deepEqual(uiNodes(tree).filter(node => node.props.type === "radio").map(node => node.props.value), ["billed", "send_to_billing"]);
   assert.match(uiText(tree), /Completed and billed/); assert.match(uiText(tree), /Completed, send to billing/);
-  assert.equal(h.sent.length, 0); h.setDate(tree); tree = h.render(); await h.submit(tree);
+  assert.equal(h.sent.length, 0);
+  assert.equal(uiNodes(tree).some(node => node.props.type === "date"), false);
+  await h.submit(tree);
   assert.equal(h.sent.length, 1); assert.deepEqual(h.completed, ["billed"]); assert.equal(h.closed(), 1);
   assert.equal((h.sent[0].p_payload as Record<string, unknown>).documentId, doc.id);
+  assert.equal((h.sent[0].p_payload as Record<string, unknown>).billedOn, null);
+  assert.match(uiText(tree), /no billing date is assumed/);
 });
 
 test("completed, send to billing confirms in the same screen with no billing evidence or invoice/export callback", async () => {
@@ -64,7 +67,7 @@ test("completed, send to billing confirms in the same screen with no billing evi
 
 test("an unsubmitted quote can be marked inline, but the form never assumes submission", async () => {
   const h = setup({ documents: [{ ...doc, state: "draft", submissionRecorded: false }] });
-  let tree = h.render(); h.setDate(tree); tree = h.render(); await h.submit(tree);
+  let tree = h.render(); await h.submit(tree);
   assert.equal(h.sent.length, 0);
   tree = h.render(); uiInvoke(find(tree, node => node.props.type === "checkbox"), "onChange", { target: { checked: true } });
   tree = h.render(); await h.submit(tree);
@@ -73,7 +76,7 @@ test("an unsubmitted quote can be marked inline, but the form never assumes subm
 });
 
 test("incomplete history, missing billing evidence, and active-visit blockers cannot write", async () => {
-  for (const overrides of [{ hasCompleteEvidence: false }, { completionBlocker: "Actual checkout required" }, {}]) {
+  for (const overrides of [{ hasCompleteEvidence: false }, { completionBlocker: "Actual checkout required" }, { documents: [] }]) {
     const h = setup(overrides); await h.submit(h.render()); assert.equal(h.sent.length, 0);
   }
 });
@@ -86,7 +89,7 @@ test("incomplete history is checked automatically with a visible retry, never ma
   assert.equal(h.historyOptions().enabled, true);
   assert.match(uiText(tree), /Checking invoice, activity and visit history automatically/);
   assert.equal(uiNodes(tree).some(node => uiText(node.props.children) === "Load more close-out history"), false);
-  h.setDate(tree); await h.submit(h.render()); assert.equal(h.sent.length, 0);
+  await h.submit(h.render()); assert.equal(h.sent.length, 0);
   h.setHistory({ isError: true, isFetching: false, refetch: () => { retries++; } });
   tree = h.render();
   assert.match(uiText(tree), /Nothing was changed/);
@@ -99,8 +102,8 @@ test("successful automatic preflight removes only the incomplete-history blocker
   Object.assign(h.work, { isCapital: true });
   h.setHistory({ data: { documents: [doc], visits: [], hasUnresolvedContractorInvoices: false,
     hasPendingSevenElevenSync: false, hasPendingContractorAttention: false } });
-  let tree = h.render(); assert.equal(h.sent.length, 0);
-  h.setDate(tree); tree = h.render(); await h.submit(tree);
+  const tree = h.render(); assert.equal(h.sent.length, 0);
+  await h.submit(tree);
   assert.equal(h.sent.length, 1); assert.deepEqual(h.completed, ["billed"]);
 });
 
@@ -108,7 +111,7 @@ for (const state of [{ isError: true }, { isFetching: true }]) test(`stale prefl
   const h = setup({ hasCompleteEvidence: false }); Object.assign(h.work, { isCapital: true });
   h.setHistory({ ...state, data: { documents: [doc], visits: [], hasUnresolvedContractorInvoices: false,
     hasPendingSevenElevenSync: false, hasPendingContractorAttention: false } });
-  h.setDate(h.render()); await h.submit(h.render()); assert.equal(h.sent.length, 0);
+  await h.submit(h.render()); assert.equal(h.sent.length, 0);
 });
 
 for (const [label, patch] of [
@@ -120,11 +123,11 @@ for (const [label, patch] of [
   const h = setup({ hasCompleteEvidence: false }); Object.assign(h.work, { isCapital: true });
   h.setHistory({ data: { documents: [doc], visits: [], hasUnresolvedContractorInvoices: false,
     hasPendingSevenElevenSync: false, hasPendingContractorAttention: false, ...patch } });
-  h.setDate(h.render()); await h.submit(h.render()); assert.equal(h.sent.length, 0);
+  await h.submit(h.render()); assert.equal(h.sent.length, 0);
 });
 
 test("uncertain writes keep the same request frozen even if current documents, blockers, or versions refresh", async () => {
-  const h = setup(); let tree = h.render(); h.setDate(tree); tree = h.render();
+  const h = setup(); let tree = h.render();
   h.setTransport(async () => { throw new Error("synthetic lost response"); });
   await h.submit(tree); tree = h.render();
   assert.equal(find(tree, node => node.type === "fieldset").props.disabled, true);
@@ -146,7 +149,7 @@ test("uncertain writes keep the same request frozen even if current documents, b
 test("double clicks dispatch once and a late response from an old actor cannot navigate the new session", async () => {
   const h = setup(); let finish!: (value: { data: unknown; error: unknown }) => void;
   h.setTransport(() => new Promise(resolve => { finish = resolve; }));
-  let tree = h.render(); h.setDate(tree); tree = h.render(); const saving = h.submit(tree);
+  const tree = h.render(); const saving = h.submit(tree);
   await h.submit(h.render()); assert.equal(h.sent.length, 1);
   h.setActor({ id: "other-staff", role: "manager", active: true }); h.render();
   finish({ data: { applied: true, reason: "applied", operationId: h.sent[0].p_operation_id, workOrderId: h.work.id,
@@ -164,12 +167,12 @@ test("external quote closeout identifies, focuses and clears each missing field 
   const submitAndCommit = async () => {
     await h.submit(h.render()); h.render(); h.effects.at(-1)?.();
   };
-  for (const suffix of ["-quote", "-submitted", "-invoice", "-date"]) {
+  for (const suffix of ["-quote", "-submitted", "-invoice"]) {
     const ref = control(suffix).props.ref as { current: unknown };
     ref.current = { focus() { focused.push(suffix); }, scrollIntoView() {} };
   }
   // The reported state: billing evidence entered and checkbox checked, but no quote reference.
-  fill("-invoice", "SYNTHETIC-BILL"); fill("-date", "2026-10-01");
+  fill("-invoice", "SYNTHETIC-BILL");
   uiInvoke(control("-submitted"), "onChange", { target: { checked: true } });
   await submitAndCommit();
   assert.equal(h.sent.length, 0); assert.equal(focused.at(-1), "-quote");
@@ -189,13 +192,10 @@ test("external quote closeout identifies, focuses and clears each missing field 
   await submitAndCommit();
   assert.equal(h.sent.length, 0); assert.equal(focused.at(-1), "-invoice");
   assert.match(uiText(h.render()), /Enter the existing billed invoice reference/);
-  fill("-invoice", "SYNTHETIC-BILL"); fill("-date", "");
-  await submitAndCommit();
-  assert.equal(h.sent.length, 0); assert.equal(focused.at(-1), "-date");
-  assert.match(uiText(h.render()), /Enter the actual billing date/);
-  fill("-date", "2026-10-01"); await h.submit(h.render());
+  fill("-invoice", "SYNTHETIC-BILL"); await h.submit(h.render());
   assert.equal(h.sent.length, 1); assert.equal(h.closed(), 1);
   assert.deepEqual((h.sent[0].p_payload as Record<string, unknown>).quoteReference, "SYNTHETIC-QUOTE");
+  assert.equal((h.sent[0].p_payload as Record<string, unknown>).billedOn, null);
 });
 
 test("switching to send-to-billing removes obsolete invoice errors but still requires quote evidence", async () => {

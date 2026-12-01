@@ -54,20 +54,20 @@ export function CapitalCloseOutModal(props: Props) {
   const [outcome, setOutcome] = useState<CapitalCloseOutOutcome>("billed");
   const [documentId, setDocumentId] = useState("");
   const [invoiceReference, setInvoiceReference] = useState<string | null>(null);
-  const [quoteReference, setQuoteReference] = useState(""); const [billedOn, setBilledOn] = useState("");
+  const [quoteReference, setQuoteReference] = useState("");
   const [markQuoteSubmitted, setMarkQuoteSubmitted] = useState(false);
   const [busy, setBusy] = useState(false); const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState(""); const [receipt, setReceipt] = useState<CapitalCloseOutReceipt | null>(null);
   const [fieldError, setFieldError] = useState<CapitalCloseOutFieldError | null>(null);
   const quoteInput = useRef<HTMLInputElement>(null); const submissionInput = useRef<HTMLInputElement>(null);
-  const invoiceInput = useRef<HTMLInputElement>(null); const dateInput = useRef<HTMLInputElement>(null);
+  const invoiceInput = useRef<HTMLInputElement>(null);
   const fieldFeedbackRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!fieldError) return;
     // Run after the inline message has committed; its height can change the
     // scrollable dialog. Keep both the control and its explanation in view.
     const control = { quoteReference: quoteInput, markQuoteSubmitted: submissionInput,
-      invoiceReference: invoiceInput, billedOn: dateInput }[fieldError.field].current;
+      invoiceReference: invoiceInput }[fieldError.field].current;
     control?.focus(); control?.scrollIntoView({ block: "center" });
     fieldFeedbackRef.current?.scrollIntoView({ block: "nearest" });
   }, [fieldError]);
@@ -86,7 +86,7 @@ export function CapitalCloseOutModal(props: Props) {
   const completionBlocker = checkedOptions ? checkedCompletion ? checkedCompletion.blocked : changedCapital : props.completionBlocker;
   const billedBlocker = checkedOptions ? checkedBilling ? checkedBilling.blocked : changedCapital : props.billedBlocker;
   const blocker = completionBlocker || (outcome === "billed" ? billedBlocker : undefined);
-  const dirty = !receipt && Boolean(outcome !== "billed" || documentId || invoiceReference !== null || quoteReference || billedOn || markQuoteSubmitted);
+  const dirty = !receipt && Boolean(outcome !== "billed" || documentId || invoiceReference !== null || quoteReference || markQuoteSubmitted);
   const dismissal = useUnsavedChangesGuard({ dirty, busy, scopeKey: scope, onClose });
   const clearFieldError = (field: CapitalCloseOutField) => {
     setFieldError(current => current?.field === field ? null : current); setError("");
@@ -108,7 +108,7 @@ export function CapitalCloseOutModal(props: Props) {
     }
     if (!reconciling) {
       const invalid = validateCapitalCloseOutForm({ outcome, needsSubmission, hasDocument: Boolean(document),
-        markQuoteSubmitted, quoteReference, invoiceReference: reference, billedOn });
+        markQuoteSubmitted, quoteReference, invoiceReference: reference });
       if (invalid) {
         setError(""); setFieldError(invalid);
         return;
@@ -123,7 +123,7 @@ export function CapitalCloseOutModal(props: Props) {
         outcome, confirmed: true, documentId: document?.id ?? null, invoiceVersion: document?.invoiceVersion ?? null,
         markQuoteSubmitted: needsSubmission && markQuoteSubmitted,
         quoteReference: document ? "" : quoteReference,
-        invoiceReference: outcome === "billed" ? reference : "", billedOn: outcome === "billed" ? billedOn : null,
+        invoiceReference: outcome === "billed" ? reference : "", billedOn: null,
         });
         attemptScope.current = scope;
       }
@@ -181,12 +181,6 @@ export function CapitalCloseOutModal(props: Props) {
                 onChange={event => { setInvoiceReference(event.target.value); clearFieldError("invoiceReference"); }} /></label>
             <p id={`${id}-invoice-help`} className="text-xs">Use the invoice that already billed this job. A quote reference alone does not confirm billing.</p>
             {fieldFeedback("invoiceReference")}
-            <label className="grid min-w-0 gap-2 text-sm font-semibold" htmlFor={`${id}-date`}>Actual billing date (required)
-              <Input ref={dateInput} id={`${id}-date`} className="w-full min-w-0" style={inputStyle("billedOn")}
-                required type="date" value={billedOn} aria-invalid={fieldError?.field === "billedOn" || undefined}
-                aria-describedby={describedBy("billedOn")}
-                onChange={event => { setBilledOn(event.target.value); clearFieldError("billedOn"); }} /></label>
-            {fieldFeedback("billedOn")}
           </>}
         </fieldset>
         {!hasCompleteEvidence && <div className="space-y-2" aria-live="polite">
@@ -198,7 +192,7 @@ export function CapitalCloseOutModal(props: Props) {
         {work.isPending && <p role="status">Loading current capital…</p>}
         {work.isError && <p role="alert">The capital could not load. <button type="button" disabled={busy} onClick={() => void work.refetch()}>Retry loading</button></p>}
         {blocker && hasCompleteEvidence && <p role="status" className="text-sm text-amber-800">{blocker}</p>}
-        <p className="text-sm">{outcome === "billed" ? "By confirming, you attest the job is complete and already billed using this reference and date." : "By confirming, you attest the job is complete but still needs billing."} No new invoice or CSV export is created.</p>
+        <p className="text-sm">{outcome === "billed" ? "By confirming, you attest the job is complete and already billed using this invoice reference. Your confirmation is recorded; no billing date is assumed." : "By confirming, you attest the job is complete but still needs billing."} No new invoice or CSV export is created.</p>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           {document && <button type="button" className="btn-soft" disabled={busy || uncertain} onClick={() => props.onReviewDocument(document.id)}>Review existing document</button>}

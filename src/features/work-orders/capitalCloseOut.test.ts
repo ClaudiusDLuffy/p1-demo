@@ -66,27 +66,30 @@ for (const patch of [{ operationId: document }, { workOrderId: "OTHER-WO" }, { a
   });
 }
 
-test("billing and confirmation requirements are strict and unbilled outcomes cannot carry billing facts", () => {
-  for (const patch of [{ confirmed: false }, { invoiceReference: "" }, { billedOn: null }, { invoiceVersion: null },
+test("billing reference and confirmation remain required, without requiring an unknown billing date", () => {
+  for (const patch of [{ confirmed: false }, { invoiceReference: "" }, { billedOn: "2026-02-30" }, { invoiceVersion: null },
     { documentId: null }, { unexpected: true }, { invoiceReference: "bad\u0000reference" }, { outcome: "send_to_billing" }]) {
     assert.equal(capitalCloseOutFieldsSchema.safeParse({ ...fields, ...patch }).success, false);
   }
+  assert.equal(capitalCloseOutFieldsSchema.parse({ ...fields, billedOn: null }).billedOn, null);
+  const undated: Partial<typeof fields> = { ...fields }; delete undated.billedOn;
+  assert.equal(capitalCloseOutFieldsSchema.parse(undated).billedOn, null);
+  assert.equal(capitalCloseOutFieldsSchema.parse(fields).billedOn, "2026-10-01", "Older callers retain verified dates");
 });
 
-test("field validation distinguishes missing quote, attestation, invoice and date", () => {
+test("field validation distinguishes missing quote, attestation and invoice without a date control", () => {
   const valid = {outcome: "billed" as const, needsSubmission: true, hasDocument: false,
-    markQuoteSubmitted: true, quoteReference: "QUOTE-1", invoiceReference: "BILL-1", billedOn: "2026-10-01"};
+    markQuoteSubmitted: true, quoteReference: "QUOTE-1", invoiceReference: "BILL-1"};
   assert.equal(validateCapitalCloseOutForm(valid), null);
   for (const [patch, field] of [
     [{quoteReference: "   "}, "quoteReference"], [{quoteReference: "x".repeat(101)}, "quoteReference"],
     [{quoteReference: "bad\u0000ref"}, "quoteReference"], [{markQuoteSubmitted: false}, "markQuoteSubmitted"],
     [{invoiceReference: "   "}, "invoiceReference"], [{invoiceReference: "x".repeat(101)}, "invoiceReference"],
-    [{invoiceReference: "bad\u0000ref"}, "invoiceReference"], [{billedOn: ""}, "billedOn"],
-    [{billedOn: "2026-02-30"}, "billedOn"],
+    [{invoiceReference: "bad\u0000ref"}, "invoiceReference"],
   ] as const) assert.equal(validateCapitalCloseOutForm({...valid, ...patch})?.field, field);
   assert.equal(validateCapitalCloseOutForm({...valid, quoteReference: "é".repeat(100), invoiceReference: "A & B / #123"}), null);
   assert.equal(validateCapitalCloseOutForm({...valid, hasDocument: true, quoteReference: ""}), null);
   assert.equal(validateCapitalCloseOutForm({...valid, needsSubmission: false, quoteReference: "", markQuoteSubmitted: false}), null);
-  assert.equal(validateCapitalCloseOutForm({...valid, outcome: "send_to_billing", invoiceReference: "", billedOn: ""}), null);
+  assert.equal(validateCapitalCloseOutForm({...valid, outcome: "send_to_billing", invoiceReference: ""}), null);
   assert.equal(validateCapitalCloseOutForm({...valid, outcome: "send_to_billing", quoteReference: ""})?.field, "quoteReference");
 });

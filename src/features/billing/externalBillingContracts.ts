@@ -12,10 +12,19 @@ export type ExternalBillingFields = z.infer<typeof externalBillingFieldsSchema>;
 export const externalBillingCommandSchema = lifecycleContextSchema.extend(externalBillingFieldsSchema.shape);
 export const externalBillingReceiptSchema = z.object({
   ...externalBillingFieldsSchema.shape,
+  billedOn: z.iso.date().nullable(),
+  billingDateNotRecorded: z.literal(true).optional(),
+  billingDateSource: z.literal("capital_close_out").optional(),
   applied: z.boolean(), operationId: z.uuid(), workOrderId: z.string().min(1).max(128),
   assignmentVersion: z.number().int().nonnegative(), workflowCycle: z.number().int().nonnegative(),
   lifecycleVersion: z.number().int().nonnegative(), workOrderStatus: z.literal("closed"),
   functionalStatus: z.string().nullable(), activityId: z.uuid(), closedAt: z.iso.datetime({ offset: true }),
+}).superRefine((value, context) => {
+  if (value.billedOn === null
+    ? value.billingDateNotRecorded !== true || value.billingDateSource !== "capital_close_out"
+    : value.billingDateNotRecorded === true || value.billingDateSource !== undefined) {
+    context.addIssue({ code: "custom", message: "An unknown billing date requires capital close-out provenance." });
+  }
 });
 export type ExternalBillingReceipt = z.infer<typeof externalBillingReceiptSchema>;
 export type ExternalBillingFunctions = {

@@ -25,7 +25,7 @@ export function ExternalBillingPanel({ workOrderId, status, workflowCycle, showA
   return <section aria-label="External billing" className="space-y-3">
     {record && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
       <h3 className="font-semibold">Billed outside the portal{!currentRecord && " · earlier work cycle"}</h3>
-      <p>{record.billingSystem} · Invoice #{record.invoiceReference} · {record.billedOn}</p>
+      <p>{record.billingSystem} · Invoice #{record.invoiceReference} · {record.billedOn ?? "Billing date not recorded"}</p>
       <p className="mt-1 whitespace-pre-wrap break-words">{record.note}</p>
       <p className="mt-2 text-xs">Staff-only billing record. This is not a portal invoice or confirmation of submission to 7-Eleven.</p>
     </div>}
