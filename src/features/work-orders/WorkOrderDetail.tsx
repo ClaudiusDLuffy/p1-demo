@@ -81,6 +81,7 @@ import { AttachmentsButton, WorkOrderAttachments, focusWorkOrderSection } from "
 import { ExternalBillingPanel } from "../billing/ExternalBillingPanel";
 import { LinkedBillingPanel } from "../billing/LinkedBillingPanel";
 import { WorkOrderCloseOutPanel } from "./WorkOrderCloseOutPanel";
+import { CapitalReviewPanel } from "../capital-review/CapitalReviewPanel";
 import { isCapitalCloseOutWork, type CloseOutReviewSection } from "../../lib/workOrderCloseOut";
 
 const WorkReportForm = dynamic(
@@ -1087,6 +1088,7 @@ export default function WorkOrderDetail(props: any) {
                 </div>
 
                 {focused && <FocusedWorkOrderHeader workOrder={woData} eta={formatEta(woData.eta, woData)} />}
+                <CapitalReviewPanel key={`capital-review:${currentUser.id}:${woData.id}`} workOrderId={woData.id} />
                 {isManager && !invoiceController && <WorkOrderCloseOutPanel
                   key={`close-out:${currentUser.id}:${woData.id}:${currentUser.role}:${currentUser.active}:${(currentUser.staffPermissions || []).join(",")}`}
                   workOrder={woData} hasCompleteEvidence={hasCompleteCloseOutEvidence}
