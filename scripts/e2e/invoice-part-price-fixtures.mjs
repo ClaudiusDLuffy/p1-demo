@@ -30,12 +30,12 @@ export function invoicePartPriceSnapshot(f) {
       from public.invoice_part_price_audit a join public.invoices i on i.id=a.invoice_id where i.work_order_id='${f.work}'))`));
 }
 
-export function addContractorPriceSource(f) {
+export function addContractorPriceSource(f, {paid=false}={}) {
   assert.match(f.work,/^E2E-PRICE-UI-[a-f0-9]{8}$/);
   const id=randomUUID(),lineId=randomUUID(),number=f.number+'-CONTRACTOR';
   sql(`begin;
-    insert into public.invoices(id,num,work_order_id,contractor_id,invoice_type,state,invoice_date,subtotal,sales_tax,total)
-      values('${id}','${number}','${f.work}','${f.contractor}','contractor','submitted',current_date,100,0,100);
+    insert into public.invoices(id,num,work_order_id,contractor_id,invoice_type,state,invoice_date,subtotal,sales_tax,total,qbo_invoice_id)
+      values('${id}','${number}','${f.work}','${f.contractor}','contractor','${paid?'paid':'submitted'}',current_date,100,0,100,${paid?"'synthetic-paid-source'":'null'});
     insert into public.invoice_lines(id,invoice_id,position,type,description,qty,rate)
       values('${lineId}','${id}',1,'Parts/Hardware','Synthetic contractor-supplied motor',1,100);
     commit;`);

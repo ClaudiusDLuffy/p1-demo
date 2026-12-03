@@ -2180,7 +2180,7 @@ export default function BillingInvoiceCreateModal(props: any) {
             );
           })}
         </div>
-        <div style={{ fontSize: 11, color: T.muted, marginBottom: 10 }}>Warranty items may be billed at $0. Other line types require a positive rate.</div>
+        <div style={{ fontSize: 11, color: T.muted, marginBottom: 10 }}>Warranty items may be billed at $0. For a sourced part, use “Do not bill this part ($0)” and explain why. Other line types require a positive rate.</div>
         {errors.lines && <div id={`${formId}-lines-error`} role="alert" style={{ fontSize: 12, color: T.danger, fontWeight: 600, marginBottom: 10 }}>{lineValidationMessage}</div>}
         <div data-validation-control="lines" tabIndex={-1} style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
           {QUICK_ADD_LINES.map(item => (

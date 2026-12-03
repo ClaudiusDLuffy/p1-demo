@@ -1,11 +1,15 @@
-// Requires approved migration 0185 on the verified disposable local fixture DB.
+// Requires approved migrations 0185 and 0190 on the verified disposable local fixture DB.
 // All records created here are synthetic and every test transaction rolls back.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {linkedBillingSql} from './linked-billing-test-support.mjs';
 import {partPriceCompatibilityPrelude} from './part-price-migration-compatibility.mjs';
 const compatibilityVariant=process.env.P1_PART_PRICE_COMPAT_VARIANT;
-const compatibilityPrelude=compatibilityVariant?partPriceCompatibilityPrelude(compatibilityVariant):'';
+const zeroUpgrade=readFileSync(new URL('../../supabase/migrations/0190_audited_nonbillable_sourced_parts.sql',import.meta.url),'utf8')
+ .replace(/^begin;\s*$/m,'').replace(/commit;\s*$/,'')
+ .replace('create function public.is_nonbillable_sourced_part(', 'create or replace function public.is_nonbillable_sourced_part(');
+const compatibilityPrelude=compatibilityVariant?partPriceCompatibilityPrelude(compatibilityVariant)+zeroUpgrade:'';
 const sql=statement=>linkedBillingSql(compatibilityPrelude && statement.startsWith('begin;')
   ? 'begin;'+compatibilityPrelude+statement.slice('begin;'.length) : statement);
 assert.equal(sql("select count(*) from auth.users where email not like '%@p1.invalid'"),'0');
@@ -199,5 +203,113 @@ for(const [field,value] of [['state','paid'],['qbo_invoice_id','synthetic-qbo-id
       const line=r.invoices[0].lines.find(l=>l.source_invoice_line_id===f.sourceLine);
       assert.equal(line.rate,4094.21);assert.equal(line.source_unit_cost,100);assert.deepEqual(line.price_correction,correction);
       assert.equal(r.audit.length,1);assert.equal(r.invoices[0].lines.length,2,'Required P1 part remains separately sourced');}});
+}
+const zeroCorrection={basis:'billing_rate',amount:0,reason:'Synthetic duplicate part is not billed to customer'};
+const unbilled=f=>({...f.line,rate:0,markupPercent:null,priceCorrection:zeroCorrection});
+for(const [field,value] of [['state','paid'],['state','approved'],['qbo_invoice_id','synthetic-zero-lock'],['qbo_synced_at','2026-12-03T00:00:00Z']]){
+ const f=fixture(),invoice=randomUUID();
+ f.seed+=`insert into public.invoices(id,num,work_order_id,invoice_type,state,invoice_date,subtotal,sales_tax,total,${field==='state'?'terms':field})
+  values(${q(invoice)},${q(f.number)},${q(f.work)},'staff',${q(field==='state'?value:'draft')},current_date,1,0,1,${q(field==='state'?'Net 30':value)});`;
+ run(`zero correction cannot unlock ${field}=${value}`,f,
+  `r:=${f.call(f.payload({lines:[unbilled(f)]}),{invoice:`${q(invoice)}::uuid`,version:'0'})};`,{
+  code:'55000',validate:r=>{assert.equal(r.audit.length,0);assert.equal(r.operations,0);assert.equal(r.invoices[0].total,1);}});
+}
+function validZero(r,extraLines=0){
+ assert.equal(r.invoices.length,1);assert.equal(r.invoices[0].lines.length,1+extraLines);
+ const line=r.invoices[0].lines.find(l=>l.rate===0);assert.ok(line);
+ assert.equal(line.source_unit_cost,1.01);assert.equal(line.markup_percent,null);assert.deepEqual(line.price_correction,zeroCorrection);
+ assert.equal(r.audit.length,1);assert.equal(r.audit[0].new_rate,0);assert.equal(r.audit[0].actor_id,manager);
+ assert.equal(r.audit[0].reason,zeroCorrection.reason);
+}
+{
+ const f=fixture(),op=randomUUID(),command=f.call(f.payload({lines:[unbilled(f)]}),{op});
+ run('explained nonbillable P1 part saves zero total and idempotent replay with one audit',f,`r:=${command};r2:=${command};`,{
+  validate:r=>{validZero(r);assert.equal(r.invoices[0].total,0);assert.equal(r.operations,1);assert.equal(r.outcome.second.reason,'already_applied');}});
+}
+{
+ const f=fixture({qty:2});run('mixed invoice taxes charged lines only; unbilled P1 quantity/source are retained',f,
+  `r:=${f.call(f.payload({taxMode:'manual_rate',taxRateOverride:10,lines:[{...unbilled(f),isTaxable:true},
+   {type:'Labor',description:'Synthetic charged labor',qty:1,rate:110,isTaxable:true}]}))};`,{
+  validate:r=>{validZero(r,1);assert.equal(r.invoices[0].subtotal,110);assert.equal(r.invoices[0].tax,11);assert.equal(r.invoices[0].total,121);
+   assert.equal(r.invoices[0].lines[0].qty,2);}});
+}
+{
+ const f=fixture(),payload=f.payload({lines:[unbilled(f)]});run('zero correction survives current-version reads and ordinary resave without duplicate audit',f,
+  `r2:=${f.call(payload)};r:=${f.call(payload,{invoice:"(r2->>'invoiceId')::uuid",version:"(r2->>'invoiceVersion')::bigint"})};
+   r2:=public.list_invoice_lines_page_v1((r->>'invoiceId')::uuid,50,null,(r->>'invoiceVersion')::bigint);`,{
+  validate:r=>{validZero(r);assert.equal(r.operations,2);assert.deepEqual(r.outcome.second.items[0].price_correction,zeroCorrection);}});
+}
+{
+ const f=fixture();run('restore from zero retains the source and records previous zero rate in audit',f,
+  `r2:=${f.call(f.payload({lines:[unbilled(f)]}))};
+   r:=${f.call(f.payload({lines:[{...f.line,rate:1.26,markupPercent:25,priceCorrection:null}]}),
+    {invoice:"(r2->>'invoiceId')::uuid",version:"(r2->>'invoiceVersion')::bigint"})};`,{
+  validate:r=>{assert.equal(r.invoices[0].total,1.26);assert.equal(r.audit.length,2);assert.equal(r.audit[1].previous_rate,0);
+   assert.equal(r.audit[1].correction,null);assert.deepEqual(r.audit[1].previous_correction,zeroCorrection);}});
+}
+for(const omitted of [false,true]){
+ const f=fixture(),old={...f.line,rate:1.26};delete old.priceCorrection;
+ run(`old client cannot silently undo zero correction ${omitted?'by omitting the part':'by dropping metadata'}`,f,
+  `r2:=${f.call(f.payload({lines:[unbilled(f)]}))};
+   begin perform ${f.call(f.payload({lines:omitted?[{type:'Labor',description:'Synthetic old client',qty:1,rate:110,isTaxable:false}]:[old]}),
+    {invoice:"(r2->>'invoiceId')::uuid",version:"(r2->>'invoiceVersion')::bigint"})};
+   exception when sqlstate 'PT409' then r:=jsonb_build_object('blocked',true);end;`,{
+  validate:r=>{validZero(r);assert.equal(r.outcome.result.blocked,true);assert.equal(r.operations,1);}});
+}
+for(const [label,change,code] of [
+ ['missing reason',{priceCorrection:{...zeroCorrection,reason:''}},'22023'],
+ ['short reason',{priceCorrection:{...zeroCorrection,reason:'short'}},'22023'],
+ ['unknown metadata',{priceCorrection:{...zeroCorrection,staffOverride:true}},'22023'],
+ ['zero purchase cost',{priceCorrection:{...zeroCorrection,basis:'purchase_cost'}},'22023'],
+ ['missing correction',{priceCorrection:null},'22023'],
+ ['manual unsourced zero',{sourceWorkOrderPartId:null},'22023'],
+ ['labor zero',{type:'Labor'},'22023'],
+ ['negative billing rate',{rate:-1,priceCorrection:{...zeroCorrection,amount:-1}},'22023'],
+ ['fake source',{sourceWorkOrderPartId:randomUUID()},'23514'],
+ ['forged source cost',{sourceUnitCost:0},'23514'],
+ ['unexpected markup',{markupPercent:25},'22023'],
+ ['changed source quantity',{qty:2},'23514'],
+ ]){
+ const f=fixture();run('zero correction rejects '+label+' atomically',f,`r:=${f.call(f.payload({lines:[{...unbilled(f),...change}]}))};`,{
+  code,validate:r=>{assert.equal(r.invoices.length,0);assert.equal(r.audit.length,0);assert.equal(r.operations,0);}});
+}
+{
+ const f=fixture();const payload=f.payload({lines:[unbilled(f)]});run('zero-rate source still cannot be claimed on a second invoice',f,
+  `r2:=${f.call(payload)};begin perform ${f.call({...payload,num:f.number+'-DUPLICATE'})};
+   exception when sqlstate '55000' then r:=jsonb_build_object('blocked',true);end;`,{
+  validate:r=>{validZero(r);assert.equal(r.outcome.result.blocked,true);assert.equal(r.operations,1);}});
+}
+{
+ const f=fixture();const payload=f.payload({lines:[unbilled(f)]});run('stale zero edit cannot overwrite current saved correction',f,
+  `r2:=${f.call(payload)};begin perform ${f.call(payload,{invoice:"(r2->>'invoiceId')::uuid",version:"(r2->>'invoiceVersion')::bigint-1"})};
+   exception when sqlstate 'PT409' then r:=jsonb_build_object('blocked',true);end;`,{
+  validate:r=>{validZero(r);assert.equal(r.outcome.result.blocked,true);assert.equal(r.operations,1);}});
+}
+for(const email of ['e2e.direct@p1.invalid','e2e.controller@p1.invalid']){
+ const f=fixture();run('zero correction refuses actor '+email,f,`r:=${f.call(f.payload({lines:[unbilled(f)]}),{actor:actors[email]})};`,{
+  code:'42501',validate:r=>{assert.equal(r.invoices.length,0);assert.equal(r.audit.length,0);}});
+}
+{
+ const f=fixture();f.seed+=`create function pg_temp.reject_zero_audit() returns trigger language plpgsql as $fail$
+  begin raise exception using errcode='23514',message='Synthetic zero audit failure';end $fail$;
+  create trigger synthetic_zero_audit_failure before insert on public.invoice_part_price_audit for each row execute function pg_temp.reject_zero_audit();`;
+ run('zero audit failure rolls back invoice and operation',f,`r:=${f.call(f.payload({lines:[unbilled(f)]}))};`,{
+  code:'23514',validate:r=>{assert.equal(r.invoices.length,0);assert.equal(r.audit.length,0);assert.equal(r.operations,0);}});
+}
+{
+ const f=fixture();f.seed+=`insert into public.invoices(id,num,work_order_id,contractor_id,invoice_type,state,invoice_date,subtotal,sales_tax,total,qbo_invoice_id)
+  values(${q(f.source)},${q(f.number+'-PAID-SOURCE')},${q(f.work)},${q(contractor)},'contractor','paid',current_date,100,0,100,'synthetic-qbo-source');
+  insert into public.invoice_lines(id,invoice_id,position,type,description,qty,rate)
+  values(${q(f.sourceLine)},${q(f.source)},1,'Parts/Hardware','Synthetic paid contractor part',1,100);`;
+ const line={...unbilled(f),sourceWorkOrderPartId:null,sourceInvoiceLineId:f.sourceLine,sourceUnitCost:100};
+ run('nonbillable contractor source retains paid original bill and purchasing part separately',f,
+  `r:=${f.call(f.payload({lines:[line],sourceInvoiceIds:[f.source]}))};
+   r:=r||jsonb_build_object('sourceTotal',(select total from public.invoices where id=${q(f.source)}),
+    'sourceRate',(select rate from public.invoice_lines where id=${q(f.sourceLine)}),
+    'sourceState',(select state from public.invoices where id=${q(f.source)}));`,{
+  validate:r=>{const line=r.invoices[0].lines.find(l=>l.source_invoice_line_id===f.sourceLine);
+   assert.equal(line.rate,0);assert.equal(line.source_unit_cost,100);assert.equal(r.invoices[0].total,1.26);
+   assert.equal(r.outcome.result.sourceTotal,100);assert.equal(r.outcome.result.sourceRate,100);assert.equal(r.outcome.result.sourceState,'paid');
+   assert.equal(r.audit.length,1);assert.deepEqual(line.price_correction,zeroCorrection);}});
 }
 console.log(JSON.stringify({passed:results.length,failed:0,allFixturesRolledBack:true,checks:results},null,2));

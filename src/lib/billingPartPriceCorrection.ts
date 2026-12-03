@@ -4,11 +4,13 @@ const MAX_MONEY = 99_999_999.99;
 const withDefaultMarkup = (amount: number) => Math.round(Math.round(amount * 100) * 1.25) / 100;
 export const BillingPartPriceCorrectionSchema = z.object({
   basis: z.enum(["purchase_cost", "billing_rate"]),
-  amount: z.number().finite().positive().max(MAX_MONEY)
+  amount: z.number().finite().nonnegative().max(MAX_MONEY)
     .refine(value => /^\d+(?:\.\d{1,2})?$/.test(String(value)), "Use an amount with at most two decimal places"),
   reason: z.string().trim().min(10, "Explain the correction in at least 10 characters").max(1000)
     .refine(value => !/[\u0000-\u001f\u007f]/.test(value), "Use a single-line reason without control characters"),
-}).strict().refine(value => value.basis !== "purchase_cost" || withDefaultMarkup(value.amount) <= MAX_MONEY,
+}).strict().refine(value => value.basis !== "purchase_cost" || value.amount > 0,
+  { path: ["amount"], message: "Purchase cost must be positive. To not bill this part, use a final unit billing price of $0" })
+  .refine(value => value.basis !== "purchase_cost" || withDefaultMarkup(value.amount) <= MAX_MONEY,
   { path: ["amount"], message: "The price after markup exceeds the supported amount" });
 export type BillingPartPriceCorrection = z.infer<typeof BillingPartPriceCorrectionSchema>;
 
