@@ -9,6 +9,15 @@ import {
 
 const HEADER = "Invoice Number,*Customer,Sub Customer,Terms,*Invoice Date,*Service Date,Due Date,Location,Shipping To,Store Number,Memo,Message on Invoice,Work Order #,*Product/Service,Description,Quantity,Rate,*Amount,Tax Rate,Tag,Class";
 
+test("nonbillable parts remain zero-dollar Parts rows without dropping adjacent charged items", () => {
+  const rows = staffInvoiceCsvRows({ num: "SYNTH-ZERO-PART", lines: [
+    { type: "Parts/Hardware", description: "Synthetic sourced part, not charged", qty: 2, rate: 0, amount: 0 },
+    { type: "Labor", description: "Synthetic charged labor", qty: 1, rate: 110, amount: 110 },
+  ] });
+  assert.deepEqual(rows.map(row => [row.productService, row.quantity, row.rate, row.amount]),
+    [["Parts/Hardware", 2, 0, 0], ["Labor", 1, 110, 110]]);
+});
+
 test("matches the supplied SaasAnt layout with one row per line item", () => {
   const csv = generateStaffInvoiceCsv({
     num: "P1-00013",

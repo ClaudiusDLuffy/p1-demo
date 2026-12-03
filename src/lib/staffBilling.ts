@@ -14,7 +14,7 @@ export function isStaffBillingWarrantyLine(type: unknown): boolean {
   return typeof type === "string" && /^warranty$/i.test(type.trim());
 }
 
-/** Only an explicitly classified Warranty line may have a zero rate. */
+/** Ordinary rates: Warranty may be zero. Sourced correction exceptions are validated by the financial line contract. */
 export function isValidStaffBillingRate(type: unknown, rate: unknown): boolean {
   return typeof rate === "number" && Number.isFinite(rate)
     && (isStaffBillingWarrantyLine(type) ? rate >= 0 : rate > 0);

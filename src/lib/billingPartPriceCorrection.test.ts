@@ -39,6 +39,27 @@ test("financial command keeps original source cost and correction; rejects incom
   assert.equal(StaffFinancialLineInputSchema.safeParse({ ...sourced, rate: 3275.37, markupPercent: null,
     priceCorrection: { ...correction, basis: "billing_rate" } }).success, true);
 });
+test("explained zero final price is allowed only on a sourced parts line, never a zero purchase cost", () => {
+  const zero = { basis: "billing_rate" as const, amount: 0, reason: "Duplicate part is not charged to customer" };
+  assert.deepEqual(correctedPartPrice(zero), { rate: 0, markupPercent: null });
+  const line = { ...sourced, rate: 0, markupPercent: null, priceCorrection: zero };
+  assert.equal(StaffFinancialLineInputSchema.safeParse(line).success, true);
+  assert.equal(StaffFinancialLineInputSchema.safeParse({ ...line, sourceWorkOrderPartId: null, sourceInvoiceLineId: partId }).success, true);
+  for (const bad of [
+    { ...line, sourceWorkOrderPartId: null }, { ...line, sourceInvoiceLineId: partId },
+    { ...line, priceCorrection: null }, { ...line, priceCorrection: { ...zero, basis: "purchase_cost" } },
+    { ...line, priceCorrection: { ...zero, reason: "short" } }, { ...line, rate: -1 },
+    { ...line, markupPercent: 25 }, { ...line, type: "Labor" }, { ...line, type: "Other" },
+    { ...line, sourceWorkOrderPartId: "not-a-uuid" },
+  ]) assert.equal(StaffFinancialLineInputSchema.safeParse(bad).success, false);
+  assert.equal(BillingPartPriceCorrectionSchema.safeParse({ ...zero, amount: NaN }).success, false);
+  assert.equal(BillingPartPriceCorrectionSchema.safeParse({ ...zero, amount: "" }).success, false);
+  assert.equal(BillingPartPriceCorrectionSchema.safeParse({ ...zero, basis: "purchase_cost" }).success, false);
+  const draft = createBillingDraftPayload({ form: { lines: [line] } });
+  assert.deepEqual(validateBillingDraft(draft)?.form.lines[0].priceCorrection, zero);
+  assert.deepEqual(refreshedP1PartPrice(177, zero), { rate: 0, markupPercent: null });
+  assert.equal(effectivePartPriceCost(line), 1.01);
+});
 test("P1 source refresh preserves correction and reset restores default pricing", () => {
   assert.equal(effectivePartPriceCost(sourced), 3275.37);
   assert.equal(effectivePartPriceCost({ ...sourced, priceCorrection: { ...correction, basis: "billing_rate" } }), 1.01);

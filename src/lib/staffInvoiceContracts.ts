@@ -50,8 +50,14 @@ export const StaffFinancialLineInputSchema = z.object({
   markupPercent: decimal(999, 1).nullable().optional().transform(value => value ?? null),
   priceCorrection: BillingPartPriceCorrectionSchema.nullable().optional(),
 }).strict().superRefine((line, context) => {
-  if (!isValidStaffBillingRate(line.type, line.rate)) {
-    context.addIssue({ code: "custom", path: ["rate"], message: "A zero rate is allowed only for Warranty" });
+  // This is an explicit invoice-local correction, not a zero-cost purchase or
+  // an ordinary free-form parts line. The command checks source ownership/cost.
+  const unbilledSourcedPart = /^(parts|parts\/hardware|hardware)$/i.test(line.type.trim())
+    && Boolean(line.sourceInvoiceLineId) !== Boolean(line.sourceWorkOrderPartId)
+    && line.priceCorrection?.basis === "billing_rate" && line.priceCorrection.amount === 0
+    && line.rate === 0 && line.markupPercent === null;
+  if (!isValidStaffBillingRate(line.type, line.rate) && !unbilledSourcedPart) {
+    context.addIssue({ code: "custom", path: ["rate"], message: "A zero rate requires Warranty or a sourced part with an explained $0 billing correction" });
   }
   if (line.desc !== undefined && line.description !== undefined && line.desc !== line.description) {
     context.addIssue({ code: "custom", path: ["description"], message: "Conflicting descriptions" });
