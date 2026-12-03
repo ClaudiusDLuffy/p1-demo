@@ -1,4 +1,4 @@
-// Requires approved migrations 0185 and 0190 on the verified disposable local fixture DB.
+// Requires approved migrations 0185, 0190 and 0191 on the verified disposable local fixture DB.
 // All records created here are synthetic and every test transaction rolls back.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -9,7 +9,10 @@ const compatibilityVariant=process.env.P1_PART_PRICE_COMPAT_VARIANT;
 const zeroUpgrade=readFileSync(new URL('../../supabase/migrations/0190_audited_nonbillable_sourced_parts.sql',import.meta.url),'utf8')
  .replace(/^begin;\s*$/m,'').replace(/commit;\s*$/,'')
  .replace('create function public.is_nonbillable_sourced_part(', 'create or replace function public.is_nonbillable_sourced_part(');
-const compatibilityPrelude=compatibilityVariant?partPriceCompatibilityPrelude(compatibilityVariant)+zeroUpgrade:'';
+const wordingUpgrade=readFileSync(new URL('../../supabase/migrations/0191_invoice_part_wording_and_optional_notes.sql',import.meta.url),'utf8')
+ .replace(/^begin;\s*$/m,'').replace(/commit;\s*$/,'')
+ .replace(/alter table public\.invoice_part_price_audit\s+add column previous_description text,\s+add column new_description text;/,'');
+const compatibilityPrelude=compatibilityVariant?partPriceCompatibilityPrelude(compatibilityVariant)+zeroUpgrade+wordingUpgrade:'';
 const sql=statement=>linkedBillingSql(compatibilityPrelude && statement.startsWith('begin;')
   ? 'begin;'+compatibilityPrelude+statement.slice('begin;'.length) : statement);
 assert.equal(sql("select count(*) from auth.users where email not like '%@p1.invalid'"),'0');
@@ -121,7 +124,7 @@ for(const omitted of [false,true]) {
       validate:r=>{validSaved(r);assert.equal(r.outcome.result.oldClientRejected,true);assert.equal(r.operations,1);}});
 }
 for(const [label,line] of [
-  ['missing correction reason',{priceCorrection:{...correction,reason:'short'}}],
+  ['invalid optional note type',{priceCorrection:{...correction,reason:null}}],
   ['unknown correction fields',{priceCorrection:{...correction,actorId:manager}}],
   ['invalid amount precision',{priceCorrection:{...correction,amount:1.001}}],
   ['zero correction amount',{priceCorrection:{...correction,amount:0}}],
@@ -257,8 +260,8 @@ for(const omitted of [false,true]){
   validate:r=>{validZero(r);assert.equal(r.outcome.result.blocked,true);assert.equal(r.operations,1);}});
 }
 for(const [label,change,code] of [
- ['missing reason',{priceCorrection:{...zeroCorrection,reason:''}},'22023'],
- ['short reason',{priceCorrection:{...zeroCorrection,reason:'short'}},'22023'],
+ ['oversized optional note',{priceCorrection:{...zeroCorrection,reason:'x'.repeat(1001)}},'22023'],
+ ['invalid optional note type',{priceCorrection:{...zeroCorrection,reason:null}},'22023'],
  ['unknown metadata',{priceCorrection:{...zeroCorrection,staffOverride:true}},'22023'],
  ['zero purchase cost',{priceCorrection:{...zeroCorrection,basis:'purchase_cost'}},'22023'],
  ['missing correction',{priceCorrection:null},'22023'],
@@ -311,5 +314,29 @@ for(const email of ['e2e.direct@p1.invalid','e2e.controller@p1.invalid']){
    assert.equal(line.rate,0);assert.equal(line.source_unit_cost,100);assert.equal(r.invoices[0].total,1.26);
    assert.equal(r.outcome.result.sourceTotal,100);assert.equal(r.outcome.result.sourceRate,100);assert.equal(r.outcome.result.sourceState,'paid');
    assert.equal(r.audit.length,1);assert.deepEqual(line.price_correction,zeroCorrection);}});
+}
+for(const basis of ['purchase_cost','billing_rate'])for(const note of [undefined,'','ok']){
+ const f=fixture();const c={basis,amount:basis==='billing_rate'?0:10,...(note===undefined?{}:{reason:note})};
+ const line={...f.line,description:'Customer compressor wording / NEW-PART #2',rate:basis==='billing_rate'?0:12.5,markupPercent:basis==='billing_rate'?null:25,priceCorrection:c};
+ run(`optional ${note===undefined?'omitted':note===''?'blank':'short'} note: ${basis} and wording audit`,f,`r:=${f.call(f.payload({lines:[line]}))};`,{
+  validate:r=>{assert.equal(r.invoices[0].lines[0].description,line.description);assert.equal(r.audit.length,1);
+   assert.equal(r.audit[0].actor_id,manager);assert.equal(r.audit[0].new_description,line.description);
+   assert.equal(r.audit[0].previous_description,'Synthetic compressor');assert.ok(r.audit[0].operation_id);assert.ok(r.audit[0].created_at);
+   assert.equal(r.audit[0].correction.reason,note??'');assert.ok(r.audit[0].reason.length>0);}});
+}
+{
+ const f=fixture();const line={...f.line,description:'Invoice-only wording with original number removed',rate:1.26,priceCorrection:null};const op=randomUUID();
+ const first=f.call(f.payload({lines:[line]}),{op});
+ run('wording-only change audited once through replay and unchanged resave',f,`r2:=${first};r:=${first};
+ r:=${f.call(f.payload({lines:[line]}),{invoice:"(r2->>'invoiceId')::uuid",version:"(r2->>'invoiceVersion')::bigint"})};`,{
+ validate:r=>{assert.equal(r.audit.length,1);assert.equal(r.audit[0].previous_description,'Synthetic compressor');
+  assert.equal(r.audit[0].new_description,line.description);assert.equal(r.audit[0].correction,null);assert.equal(r.invoices[0].lines[0].description,line.description);}});
+}
+{
+ const f=fixture();const first={...f.line,description:'First customer description',rate:1.26,priceCorrection:null};
+ const second={...first,description:'Revised customer description'};
+ run('wording-only revision preserves before/after automatic history',f,`r2:=${f.call(f.payload({lines:[first]}))};
+ r:=${f.call(f.payload({lines:[second]}),{invoice:"(r2->>'invoiceId')::uuid",version:"(r2->>'invoiceVersion')::bigint"})};`,{
+ validate:r=>{assert.equal(r.audit.length,2);assert.equal(r.audit[1].previous_description,first.description);assert.equal(r.audit[1].new_description,second.description);}});
 }
 console.log(JSON.stringify({passed:results.length,failed:0,allFixturesRolledBack:true,checks:results},null,2));

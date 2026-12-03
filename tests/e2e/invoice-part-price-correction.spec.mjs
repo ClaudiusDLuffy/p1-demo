@@ -23,7 +23,7 @@ test('contractor part correction survives pulling its source again without chang
   await dialog.getByRole('button',{name:'Edit part price',exact:true}).nth(1).click();
   await dialog.getByLabel('Amount represents',{exact:true}).selectOption('billing_rate');
   await dialog.getByLabel('Final unit billing price',{exact:true}).fill('250');
-  await dialog.getByLabel('Reason / contractor note reference',{exact:true}).fill('Verified synthetic contractor note');
+  await dialog.getByLabel('Note (optional)',{exact:true}).fill('Verified synthetic contractor note');
   await dialog.getByRole('button',{name:'Apply price correction',exact:true}).click();
   await expect(dialog.getByLabel('Line 2 rate',{exact:true})).toHaveValue('250');
   await dialog.getByRole('button',{name:'Pull lines + calculate',exact:true}).click();
@@ -68,10 +68,12 @@ for(const width of [1440,390,320]) for(const basis of ['purchase_cost','billing_
     await expect(dialog.getByRole('button',{name:'Save as Draft',exact:true})).toBeDisabled();
     await dialog.getByLabel('Amount represents',{exact:true}).selectOption(basis);
     await dialog.getByLabel(basis==='purchase_cost'?'Corrected purchase unit cost':'Final unit billing price',{exact:true}).fill('3275.37');
-    await dialog.getByLabel('Reason / contractor note reference',{exact:true}).fill('short');
+    await dialog.getByLabel('Note (optional)',{exact:true}).fill('short');
+    await dialog.getByLabel(basis==='purchase_cost'?'Corrected purchase unit cost':'Final unit billing price',{exact:true}).fill('');
     await dialog.getByRole('button',{name:'Apply price correction',exact:true}).click();
-    await expect(dialog.getByRole('alert').filter({hasText:'at least 10 characters'})).toBeVisible();
-    await dialog.getByLabel('Reason / contractor note reference',{exact:true}).fill(reason);
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await dialog.getByLabel(basis==='purchase_cost'?'Corrected purchase unit cost':'Final unit billing price',{exact:true}).fill('3275.37');
+    await dialog.getByLabel('Note (optional)',{exact:true}).fill(reason);
     await expect(dialog.getByText(`Final unit billing price: $${rate}`,{exact:false})).toBeVisible();
     await page.screenshot({path:info.outputPath('price-correction-preview.png'),fullPage:true});
     await dialog.getByRole('button',{name:'Apply price correction',exact:true}).click();
@@ -112,7 +114,7 @@ for(const width of [1440,390,320]) for(const basis of ['purchase_cost','billing_
     await page.getByRole('button',{name:'Edit invoice',exact:true}).click();
     dialog=page.getByRole('dialog',{name:`Edit invoice #${f.number}`,exact:true});
     await expect(dialog.getByLabel('Line 1 rate',{exact:true})).toHaveValue(rate);
-    await expect(dialog.getByText(`Correction reason: ${reason}`,{exact:true})).toBeVisible();
+    await expect(dialog.getByText(`Correction note: ${reason}`,{exact:true})).toBeVisible();
     await page.screenshot({path:info.outputPath('persisted-price-correction.png'),fullPage:true});
     // A current client may re-save the correction without resetting it or
     // producing a duplicate correction-audit entry.
@@ -132,6 +134,6 @@ for(const width of [1440,390,320]) for(const basis of ['purchase_cost','billing_
     await page.getByRole('button',{name:'Edit invoice',exact:true}).click();
     dialog=page.getByRole('dialog',{name:`Edit invoice #${f.number}`,exact:true});
     await expect(dialog.getByLabel('Line 1 rate',{exact:true})).toHaveValue(rate);
-    await expect(dialog.getByText(`Correction reason: ${reason}`,{exact:true})).toBeVisible();
+    await expect(dialog.getByText(`Correction note: ${reason}`,{exact:true})).toBeVisible();
   });
 }

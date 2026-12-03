@@ -31,7 +31,7 @@ async function reloadEdit(page,f){
 }
 async function applyZero(page,d,index=0){
  await activate(page,d.getByRole('button',{name:'Do not bill this part ($0)',exact:true}).nth(index));
- await d.getByLabel('Reason / contractor note reference',{exact:true}).fill(reason);
+ await d.getByLabel('Note (optional)',{exact:true}).fill(reason);
  await d.getByRole('button',{name:'Apply price correction',exact:true}).click();
 }
 function secondPart(f){
@@ -50,13 +50,15 @@ for(const [width,height] of [[1440,1000],[390,700],[320,568],[768,900],[1024,768
   await expect(d.getByLabel('Amount represents',{exact:true})).toHaveValue('billing_rate');
   await expect(d.getByLabel('Final unit billing price',{exact:true})).toHaveValue('0');
   await expect(d.getByRole('button',{name:'Save as Draft',exact:true})).toBeDisabled();
+  await d.getByLabel('Final unit billing price',{exact:true}).fill('');
   await d.getByRole('button',{name:'Apply price correction',exact:true}).click();await expect(d.getByRole('alert')).toBeVisible();
-  await d.getByLabel('Reason / contractor note reference',{exact:true}).fill('short');
-  await d.getByRole('button',{name:'Apply price correction',exact:true}).click();await expect(d.getByRole('alert')).toContainText('at least 10');
-  await capture(page,info,'reason-required');await d.getByRole('button',{name:'Cancel price edit',exact:true}).click();
+  await d.getByLabel('Note (optional)',{exact:true}).fill('short');
+  await d.getByLabel('Final unit billing price',{exact:true}).fill('-1');
+  await d.getByRole('button',{name:'Apply price correction',exact:true}).click();await expect(d.getByRole('alert')).toBeVisible();
+  await capture(page,info,'valid-amount-required');await d.getByRole('button',{name:'Cancel price edit',exact:true}).click();
   await expect(d.getByLabel('Line 2 rate',{exact:true})).toHaveValue('221.25');expect(invoicePartPriceSnapshot(f).invoices).toHaveLength(0);
   await activate(page,d.getByRole('button',{name:'Do not bill this part ($0)',exact:true}).nth(1));
-  await d.getByLabel('Reason / contractor note reference',{exact:true}).fill(reason);
+  await d.getByLabel('Note (optional)',{exact:true}).fill(reason);
   await d.getByLabel('Final unit billing price',{exact:true}).fill('');
   await d.getByRole('button',{name:'Apply price correction',exact:true}).click();await expect(d.getByRole('alert')).toBeVisible();
   await d.getByLabel('Final unit billing price',{exact:true}).fill('0');await d.getByRole('button',{name:'Apply price correction',exact:true}).click();
@@ -71,7 +73,7 @@ for(const [width,height] of [[1440,1000],[390,700],[320,568],[768,900],[1024,768
   expect(Number(sql(`select unit_cost from public.p1_part_costs where part_id=${q(second)}`))).toBe(177);
   expect(sql(`select jsonb_build_object('status',status,'contractor',contractor_id,'cycle',workflow_cycle) from public.work_orders where id=${q(f.work)}`)).toBe(parent);
   d=await reloadEdit(page,f);await expect(d.getByLabel('Line 2 rate',{exact:true})).toHaveValue('0');
-  await expect(d.getByText('Correction reason: '+reason,{exact:true})).toBeVisible();
+  await expect(d.getByText('Correction note: '+reason,{exact:true})).toBeVisible();
   await d.getByRole('status').filter({hasText:'Do not bill · $0'}).scrollIntoViewIfNeeded();await capture(page,info,'zero-reloaded');
   // No synthetic TX address rate is configured. Explicitly reconfirm the
   // manual-tax input for each save, as in the existing positive-price tests.
@@ -101,7 +103,7 @@ test('nonbillable contractor part -> pull source again -> save/reload without ch
  expect(line.rate).toBe(0);expect(line.source_unit_cost).toBe(100);expect(saved.invoices[0].total).toBe(1.26);
  expect(sql(`select jsonb_build_object('header',(select to_jsonb(i) from public.invoices i where id=${q(source.id)}),
   'line',(select to_jsonb(l) from public.invoice_lines l where id=${q(source.lineId)}))`)).toBe(before);
- d=await reloadEdit(page,f);await expect(d.getByLabel('Line 2 rate',{exact:true})).toHaveValue('0');await expect(d.getByText('Correction reason: '+reason,{exact:true})).toBeVisible();
+ d=await reloadEdit(page,f);await expect(d.getByLabel('Line 2 rate',{exact:true})).toHaveValue('0');await expect(d.getByText('Correction note: '+reason,{exact:true})).toBeVisible();
 });
 test('one nonbillable sourced part -> zero-total draft persists',async({page},info)=>{
  const f=invoicePartPriceFixture();const d=await create(page,f);await applyZero(page,d);
@@ -110,16 +112,15 @@ test('one nonbillable sourced part -> zero-total draft persists',async({page},in
  expect(invoicePartPriceSnapshot(f).invoices[0].total).toBe(0);await capture(page,info,'zero-total-draft');
  const reopened=await reloadEdit(page,f);await expect(reopened.getByLabel('Line 1 rate',{exact:true})).toHaveValue('0');
 });
-test('positive correction -> fresh nonbilling reason -> cancel/reapply -> zero submitted invoice',async({page},info)=>{
+test('positive correction -> optional nonbilling note -> cancel/reapply -> zero submitted invoice',async({page},info)=>{
  const f=invoicePartPriceFixture();let d=await create(page,f);
  await d.getByRole('button',{name:'Edit part price',exact:true}).click();await d.getByLabel('Amount represents',{exact:true}).selectOption('billing_rate');
- await d.getByLabel('Final unit billing price',{exact:true}).fill('20');await d.getByLabel('Reason / contractor note reference',{exact:true}).fill('Synthetic receipt supports a positive price.');
+ await d.getByLabel('Final unit billing price',{exact:true}).fill('20');await d.getByLabel('Note (optional)',{exact:true}).fill('Synthetic receipt supports a positive price.');
  await d.getByRole('button',{name:'Apply price correction',exact:true}).click();await expect(d.getByLabel('Line 1 rate',{exact:true})).toHaveValue('20');
  await activate(page,d.getByRole('button',{name:'Do not bill this part ($0)',exact:true}));
- await expect(d.getByLabel('Reason / contractor note reference',{exact:true})).toHaveValue('');
+ await expect(d.getByLabel('Note (optional)',{exact:true})).toHaveValue('');
  await page.keyboard.press('Escape');await expect(d).toBeVisible();
- await d.getByRole('button',{name:'Apply price correction',exact:true}).click();await expect(d.getByRole('alert')).toContainText('at least 10');
- await capture(page,info,'fresh-nonbilling-reason-required');await d.getByRole('button',{name:'Cancel price edit',exact:true}).click();
+ await capture(page,info,'optional-nonbilling-note');await d.getByRole('button',{name:'Cancel price edit',exact:true}).click();
  await expect(d.getByLabel('Line 1 rate',{exact:true})).toHaveValue('20');await applyZero(page,d);
  await d.getByLabel('Invoice #',{exact:true}).fill(f.number);await d.getByLabel('Manual sales tax amount',{exact:true}).fill('0');
  await d.getByRole('button',{name:'Submit Invoice',exact:true}).click();await expect(d).toBeHidden();

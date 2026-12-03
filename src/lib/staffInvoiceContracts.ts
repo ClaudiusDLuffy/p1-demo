@@ -57,7 +57,7 @@ export const StaffFinancialLineInputSchema = z.object({
     && line.priceCorrection?.basis === "billing_rate" && line.priceCorrection.amount === 0
     && line.rate === 0 && line.markupPercent === null;
   if (!isValidStaffBillingRate(line.type, line.rate) && !unbilledSourcedPart) {
-    context.addIssue({ code: "custom", path: ["rate"], message: "A zero rate requires Warranty or a sourced part with an explained $0 billing correction" });
+    context.addIssue({ code: "custom", path: ["rate"], message: "A zero rate requires Warranty or an explicit $0 billing correction on a sourced part" });
   }
   if (line.desc !== undefined && line.description !== undefined && line.desc !== line.description) {
     context.addIssue({ code: "custom", path: ["description"], message: "Conflicting descriptions" });

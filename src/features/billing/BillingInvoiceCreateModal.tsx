@@ -96,6 +96,7 @@ import {
 } from "../../lib/forms/financialValidationErrors";
 import { StaffFinancialLineInputSchema } from "../../lib/staffInvoiceContracts";
 import BillingPartPriceEditor from "./BillingPartPriceEditor";
+import { retainBillingPartDescription } from "./billingPartDescription";
 import { correctedPartPrice, effectivePartPriceCost, refreshedP1PartPrice } from "../../lib/billingPartPriceCorrection";
 
 const BillingLineSchema = StaffFinancialLineInputSchema;
@@ -1043,7 +1044,8 @@ export default function BillingInvoiceCreateModal(props: any) {
     const normalizedCurrentLines = currentLines.map((line: any) => {
       const part = billablePartById.get(String(line?.sourceWorkOrderPartId || ""));
       if (!part) return line;
-      const description = `P1 ordered part: ${part.description}${part.partNumber ? ` (${part.partNumber})` : ""}`;
+      const description = retainBillingPartDescription(line.desc,
+        `P1 ordered part: ${part.description}${part.partNumber ? ` (${part.partNumber})` : ""}`);
       const normalized = {
         ...line,
         type: "Parts/Hardware",
@@ -1456,22 +1458,28 @@ export default function BillingInvoiceCreateModal(props: any) {
         });
       });
 
-      const preservedCorrections = new Map((getValues("lines") || [])
-        .filter(line => line.sourceInvoiceLineId && line.priceCorrection)
-        .map(line => [line.sourceInvoiceLineId, line.priceCorrection]));
+      const preservedPartEdits = new Map((getValues("lines") || [])
+        .filter(line => line.sourceInvoiceLineId)
+        .map(line => [line.sourceInvoiceLineId, line]));
       const imported = sourceLines.map((line: any) => {
         const parts = isStaffBillingPartsLine(line.type);
-        const priceCorrection = parts ? preservedCorrections.get(line.sourceInvoiceLineId) : null;
+        const previous = parts ? preservedPartEdits.get(line.sourceInvoiceLineId) : undefined;
+        const priceCorrection = previous?.priceCorrection;
+        const description = retainBillingPartDescription(previous?.desc, line.desc);
         return {
           ...line,
+          desc: description,
           rate: importedStaffBillingRate(
             line.type,
             line.sourceUnitCost,
             partMarkupPercent,
           ),
           markupPercent: parts ? partMarkupPercent : null,
-          isTaxable: taxabilityForLine(line.type, line.desc).taxable,
-          taxTreatmentManual: false,
+          isTaxable: previous?.taxTreatmentManual ? Boolean(previous.isTaxable) : taxabilityForLine(line.type, description).taxable,
+          taxTreatmentManual: Boolean(previous?.taxTreatmentManual),
+          // Keep an explicit restore after a re-pull. Omitting this key would
+          // look like an old client silently dropping a saved correction.
+          ...(parts ? { priceCorrection: priceCorrection ?? null } : {}),
           ...(priceCorrection ? { priceCorrection, ...correctedPartPrice(priceCorrection) } : {}),
         };
       });
@@ -2040,7 +2048,6 @@ export default function BillingInvoiceCreateModal(props: any) {
                   aria-label={`Line ${i + 1} description`}
                   aria-invalid={errors.lines?.[i]?.desc ? true : undefined}
                   aria-describedby={errors.lines?.[i]?.desc ? `${formId}-lines-error` : undefined}
-                  readOnly={isP1PurchasedPart}
                   onBlur={(event: any) => {
                     void descriptionRegistration.onBlur(event);
                     if (getValues(`lines.${i}.taxTreatmentManual` as const)) return;
@@ -2180,7 +2187,7 @@ export default function BillingInvoiceCreateModal(props: any) {
             );
           })}
         </div>
-        <div style={{ fontSize: 11, color: T.muted, marginBottom: 10 }}>Warranty items may be billed at $0. For a sourced part, use “Do not bill this part ($0)” and explain why. Other line types require a positive rate.</div>
+        <div style={{ fontSize: 11, color: T.muted, marginBottom: 10 }}>Edit invoice wording and part numbers in the description without changing the original part record. Warranty items may be billed at $0. For a sourced part, use “Do not bill this part ($0)”; no written reason is required. Other line types require a positive rate.</div>
         {errors.lines && <div id={`${formId}-lines-error`} role="alert" style={{ fontSize: 12, color: T.danger, fontWeight: 600, marginBottom: 10 }}>{lineValidationMessage}</div>}
         <div data-validation-control="lines" tabIndex={-1} style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
           {QUICK_ADD_LINES.map(item => (

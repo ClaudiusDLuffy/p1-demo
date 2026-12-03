@@ -82,19 +82,20 @@ for(const width of [1440,390])test(`two P1 parts -> required remove control -> z
  await d.getByLabel('Amount represents',{exact:true}).selectOption('billing_rate');
  for(const invalid of ['','-1']){
   await d.getByLabel('Final unit billing price',{exact:true}).fill(invalid);
-  await d.getByLabel('Reason / contractor note reference',{exact:true}).fill('Synthetic invalid amount validation.');
+  await d.getByLabel('Note (optional)',{exact:true}).fill('Synthetic invalid amount validation.');
   await d.getByRole('button',{name:'Apply price correction',exact:true}).click();await expect(d.getByRole('alert')).toBeVisible();
  }
  await d.getByLabel('Amount represents',{exact:true}).selectOption('purchase_cost');
- await d.getByLabel('Corrected purchase unit cost',{exact:true}).fill('0');await d.getByLabel('Reason / contractor note reference',{exact:true}).fill('Synthetic duplicate part is not charged to customer.');
+ await d.getByLabel('Corrected purchase unit cost',{exact:true}).fill('0');await d.getByLabel('Note (optional)',{exact:true}).fill('Synthetic duplicate part is not charged to customer.');
  await d.getByRole('button',{name:'Apply price correction',exact:true}).click();await expect(d.getByRole('alert')).toBeVisible();await capture(d,info,'zero-part-price-rejected');
  // A free final price is supported, but the purchase cost cannot be set to zero.
  await expect(d.getByLabel('Corrected purchase unit cost',{exact:true})).toBeVisible();expect(invoicePartPriceSnapshot(f).invoices).toHaveLength(0);
  await d.getByRole('button',{name:'Cancel price edit',exact:true}).click();
  await d.getByRole('button',{name:'Edit part price',exact:true}).nth(1).click();await d.getByLabel('Amount represents',{exact:true}).selectOption('billing_rate');
- await d.getByLabel('Final unit billing price',{exact:true}).fill('1');await d.getByLabel('Reason / contractor note reference',{exact:true}).fill('');
+ await d.getByLabel('Final unit billing price',{exact:true}).fill('');await d.getByLabel('Note (optional)',{exact:true}).fill('');
  await d.getByRole('button',{name:'Apply price correction',exact:true}).click();await expect(d.getByRole('alert')).toBeVisible();
- await d.getByLabel('Reason / contractor note reference',{exact:true}).fill('Synthetic valid positive correction baseline.');
+ await d.getByLabel('Final unit billing price',{exact:true}).fill('1');
+ await d.getByLabel('Note (optional)',{exact:true}).fill('Synthetic valid positive correction baseline.');
  await d.getByRole('button',{name:'Apply price correction',exact:true}).click();await d.getByLabel('Invoice #',{exact:true}).fill(f.number);await d.getByLabel('Manual sales tax amount',{exact:true}).fill('0');
  await d.getByRole('button',{name:'Save as Draft',exact:true}).click();await expect(d).toBeHidden();
  const result=invoicePartPriceSnapshot(f);expect(result.invoices[0].lines).toHaveLength(2);expect(result.purchaseCost).toBe(1.01);
@@ -103,7 +104,7 @@ for(const width of [1440,390])test(`two P1 parts -> required remove control -> z
  expect(corrected.rate).toBe(1);expect(corrected.source_unit_cost).toBe(177);
  expect(corrected.price_correction).toMatchObject({basis:'billing_rate',amount:1});expect(result.audit).toHaveLength(1);
  await page.reload();await findInvoice(page,f.number);await page.getByRole('button',{name:'Edit invoice',exact:true}).click();
- await expect(page.getByRole('dialog',{name:`Edit invoice #${f.number}`,exact:true}).getByText('Correction reason: Synthetic valid positive correction baseline.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('dialog',{name:`Edit invoice #${f.number}`,exact:true}).getByText('Correction note: Synthetic valid positive correction baseline.',{exact:true})).toBeVisible();
 });
 test('legacy closed job with Work in Progress label -> closed detail remains read-only, all visits checked out',async({page},info)=>{
  const f=reportedClosedReplica();await login(page,accounts.backoffice);await openSidebarPage(page,'Work orders');await openWorkOrder(page,f.work);
