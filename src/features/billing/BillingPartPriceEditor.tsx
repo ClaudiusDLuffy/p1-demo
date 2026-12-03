@@ -33,7 +33,7 @@ export default function BillingPartPriceEditor({ recordedCost, value, onChange, 
       {value && <span role="status">{value.basis === "billing_rate" && value.amount === 0
         ? "Do not bill · $0" : `Price corrected · ${value.basis === "purchase_cost" ? "cost + 25%" : "final unit price"}`}</span>}
     </div>
-    {value && !open && <div style={{ marginTop: 5, color: T.muted, overflowWrap: "anywhere" }}>Correction reason: {value.reason}</div>}
+    {value?.reason && !open && <div style={{ marginTop: 5, color: T.muted, overflowWrap: "anywhere" }}>Correction note: {value.reason}</div>}
     {open && <fieldset style={{ border: `1px solid ${T.border}`, borderRadius: 8, padding: 12, marginTop: 8 }}>
       <legend>Part price correction</legend>
       <p style={{ margin: "0 0 10px", color: T.muted }}>Use verified contractor notes or a receipt. This changes only this invoice, not the purchasing record or the contractor’s invoice.</p>
@@ -47,12 +47,12 @@ export default function BillingPartPriceEditor({ recordedCost, value, onChange, 
       <input id={`${id}-amount`} type="number" min={basis === "billing_rate" ? "0" : "0.01"} max="99999999.99" step="0.01" inputMode="decimal" value={amount}
         aria-describedby={error ? `${id}-error` : undefined}
         onChange={event => { setAmount(event.target.value); setError(""); }} style={{ display: "block", width: "100%", padding: 8, margin: "4px 0 10px" }} />
-      <label htmlFor={`${id}-reason`}>Reason / contractor note reference</label>
+      <label htmlFor={`${id}-reason`}>Note (optional)</label>
       <input id={`${id}-reason`} value={reason} maxLength={1000} aria-describedby={error ? `${id}-error` : undefined}
         onChange={event => { setReason(event.target.value); setError(""); }}
-        placeholder="e.g. Verified receipt referenced in contractor note dated…" style={{ display: "block", width: "100%", padding: 8, margin: "4px 0 10px" }} />
+        placeholder="Add a note if useful" style={{ display: "block", width: "100%", padding: 8, margin: "4px 0 10px" }} />
       {preview !== null && <p aria-live="polite">Final unit billing price: ${preview.toFixed(2)}{basis === "purchase_cost" ? " (includes 25% markup)" : " (no additional markup)"}. Quantity and sales tax are calculated separately.</p>}
-      {basis === "billing_rate" && numericAmount === 0 && <p>This part stays on the invoice at $0. Explain why it is not being billed. Its original purchase cost and source record stay unchanged.</p>}
+      {basis === "billing_rate" && numericAmount === 0 && <p>This part stays on the invoice at $0. Its original purchase cost and source record stay unchanged. No written reason is required.</p>}
       {error && <p id={`${id}-error`} role="alert" style={{ color: T.danger }}>{error}</p>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         <button type="button" className="btn-accent" onClick={() => {
@@ -68,7 +68,7 @@ export default function BillingPartPriceEditor({ recordedCost, value, onChange, 
         }}>Restore recorded cost + 25%</button>}
         <button type="button" className="btn-soft" onClick={() => { setOpen(false); onEditingChange(false); }}>Cancel price edit</button>
       </div>
-      <p style={{ color: T.muted, marginBottom: 0 }}>Apply or cancel this edit before saving or closing the invoice. The correction and its reason are recorded when you save the invoice.</p>
+      <p style={{ color: T.muted, marginBottom: 0 }}>Apply or cancel this edit before saving or closing the invoice. Changes are recorded automatically when you save. A note is optional.</p>
     </fieldset>}
   </div>;
 }

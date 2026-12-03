@@ -19,15 +19,23 @@ test("purchase cost applies markup once; exact final billing price applies no ma
     assert.equal(correctedPartPrice({ ...correction, amount: cents / 100 }).rate, Math.floor((cents * 125 + 50) / 100) / 100);
   }
 });
-test("reason, positive cents, maximum amount and strict correction metadata are validated", () => {
+test("optional notes, positive cents, maximum amount and strict correction metadata are validated", () => {
   for (const bad of [{ ...correction, amount: 0 }, { ...correction, amount: -1 }, { ...correction, amount: 1.001 },
     { ...correction, amount: "3275.37" }, { ...correction, amount: Infinity }, { ...correction, amount: NaN },
-    { ...correction, reason: "short" }, { ...correction, reason: "ten characters\nnewline" },
+    { ...correction, reason: null }, { ...correction, reason: "ten characters\nnewline" },
     { ...correction, reason: "x".repeat(1001) }, { ...correction, actorId: partId },
     { ...correction, amount: 99_999_999.99 }, { ...correction, basis: "unknown" }]) {
     assert.equal(BillingPartPriceCorrectionSchema.safeParse(bad).success, false);
   }
   assert.equal(BillingPartPriceCorrectionSchema.safeParse({ ...correction, basis: "billing_rate", amount: 99_999_999.99 }).success, true);
+});
+test("positive and zero corrections accept omitted, blank and short notes without losing attribution metadata", () => {
+  for (const basis of ["purchase_cost", "billing_rate"] as const) {
+    for (const reason of [undefined, "", "  ", "ok"]) {
+      const parsed = BillingPartPriceCorrectionSchema.parse({ basis, amount: basis === "billing_rate" ? 0 : 1, reason });
+      assert.equal(parsed.reason, reason?.trim() || "");
+    }
+  }
 });
 test("financial command keeps original source cost and correction; rejects incompatible prices or source stripping", () => {
   const result = StaffFinancialLineSchema.parse(sourced);
@@ -39,7 +47,7 @@ test("financial command keeps original source cost and correction; rejects incom
   assert.equal(StaffFinancialLineInputSchema.safeParse({ ...sourced, rate: 3275.37, markupPercent: null,
     priceCorrection: { ...correction, basis: "billing_rate" } }).success, true);
 });
-test("explained zero final price is allowed only on a sourced parts line, never a zero purchase cost", () => {
+test("zero final price needs an explicit sourced-part correction, not a written reason or zero purchase cost", () => {
   const zero = { basis: "billing_rate" as const, amount: 0, reason: "Duplicate part is not charged to customer" };
   assert.deepEqual(correctedPartPrice(zero), { rate: 0, markupPercent: null });
   const line = { ...sourced, rate: 0, markupPercent: null, priceCorrection: zero };
@@ -48,7 +56,7 @@ test("explained zero final price is allowed only on a sourced parts line, never 
   for (const bad of [
     { ...line, sourceWorkOrderPartId: null }, { ...line, sourceInvoiceLineId: partId },
     { ...line, priceCorrection: null }, { ...line, priceCorrection: { ...zero, basis: "purchase_cost" } },
-    { ...line, priceCorrection: { ...zero, reason: "short" } }, { ...line, rate: -1 },
+    { ...line, priceCorrection: { ...zero, reason: null } }, { ...line, rate: -1 },
     { ...line, markupPercent: 25 }, { ...line, type: "Labor" }, { ...line, type: "Other" },
     { ...line, sourceWorkOrderPartId: "not-a-uuid" },
   ]) assert.equal(StaffFinancialLineInputSchema.safeParse(bad).success, false);
@@ -59,6 +67,7 @@ test("explained zero final price is allowed only on a sourced parts line, never 
   assert.deepEqual(validateBillingDraft(draft)?.form.lines[0].priceCorrection, zero);
   assert.deepEqual(refreshedP1PartPrice(177, zero), { rate: 0, markupPercent: null });
   assert.equal(effectivePartPriceCost(line), 1.01);
+  assert.equal(StaffFinancialLineInputSchema.safeParse({ ...line, priceCorrection: { basis: "billing_rate", amount: 0 } }).success, true);
 });
 test("P1 source refresh preserves correction and reset restores default pricing", () => {
   assert.equal(effectivePartPriceCost(sourced), 3275.37);
@@ -79,5 +88,5 @@ test("bounded line reads preserve correction metadata and reject malformed persi
     source_unit_cost: 1.01, markup_percent: 25, price_correction: correction };
   const page = { projection: "line_page", invoiceVersion: 1, pageSize: 50, hasMore: false, nextCursor: null, items: [row] };
   assert.deepEqual(parseInvoiceLinePage(page).items[0].priceCorrection, correction);
-  assert.throws(() => parseInvoiceLinePage({ ...page, items: [{ ...row, price_correction: { ...correction, reason: "bad" } }] }));
+  assert.throws(() => parseInvoiceLinePage({ ...page, items: [{ ...row, price_correction: { ...correction, reason: null } }] }));
 });
