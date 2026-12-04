@@ -342,14 +342,17 @@ export const getWorkOrderProgressSteps = (
     { label: "Dispatched", condition: dispatched },
     { label: "Work started", condition: workStarted },
     { label: "Asset captured", condition: assetCaptured },
-    { label: "Completed", condition: reachedCompleted && assetCaptured },
+    { label: "Completed", condition: reachedCompleted },
     { label: "7-Eleven updated", condition: reachedPortalUpdated },
     { label: "Closed", condition: Boolean(wo?.closedAt) },
   ];
 
   let previousDone = true;
   return rawSteps.map((step) => {
-    const done = step.condition && previousDone;
+    // Staff can verify completion without inventing missing check-in or asset
+    // data. Show that known fact, but do not backfill earlier steps or advance
+    // the subsequent 7-Eleven/billing progress through those missing records.
+    const done = step.condition && (step.label === "Completed" || previousDone);
     if (!done) previousDone = false;
     return { label: step.label, done };
   });

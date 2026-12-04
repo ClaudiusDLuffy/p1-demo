@@ -223,3 +223,12 @@ test("inactive, contractor and controller actors cannot render or submit capital
     assert.equal(h.render(), null); assert.equal(h.sent.length, 0);
   }
 });
+
+test("field-confirmation navigation uses the dismissal guard and ordinary Cancel resets its destination", () => {
+  let opened = 0;
+  const h = setup({ onConfirmFieldWork() { opened++; } });
+  uiInvoke(find(h.render(), node => node.type === "button" && uiText(node.props.children) === "Confirm work is complete"), "onClick");
+  assert.equal(opened, 1); assert.equal(h.closed(), 0);
+  uiInvoke(find(h.render(), node => node.type === "button" && uiText(node.props.children) === "Cancel"), "onClick");
+  assert.equal(opened, 1); assert.equal(h.closed(), 1);
+});

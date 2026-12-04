@@ -1371,9 +1371,11 @@ export default function WorkOrderDetail(props: any) {
 
                     {!isManager && !isVaCoordinator && woData.status === "pending_capital_completion" && (
                       <div role="status" className="card" style={{ padding: "14px 16px", marginBottom: 16, background: T.warnSoft, borderColor: `${T.warn}44` }}>
-                        <div style={{ fontSize: 12, fontWeight: 800, color: T.ink }}>Capital work is waiting for P1 authorization</div>
+                        <div style={{ fontSize: 12, fontWeight: 800, color: T.ink }}>{woData.functionalStatus === "Completed" ? "Field work is complete" : "Capital work is waiting for P1 authorization"}</div>
                         <div style={{ marginTop: 4, fontSize: 11, lineHeight: 1.5, color: T.muted }}>
-                          {hasOpenVisit
+                          {woData.functionalStatus === "Completed"
+                            ? "P1 is handling the remaining capital close-out and billing. No new field visit is requested by this status."
+                            : hasOpenVisit
                             ? "Clock out the current visit first. P1 can then record 7-Eleven approval and release the next field visit."
                             : "P1 must record 7-Eleven approval before the contractor can start the next field visit. This hold cannot be bypassed from a contractor account."}
                         </div>
@@ -1671,10 +1673,10 @@ export default function WorkOrderDetail(props: any) {
                         <div style={{ fontSize: 10, color: T.warn, marginTop: 4 }}>Auto-notify if not checked in</div>
                       </div>
                     )}
-                    <div className="card" style={{ padding: 18, marginBottom: 14 }}>
+                    <div className="card" role="list" aria-label="Work order progress" style={{ padding: 18, marginBottom: 14 }}>
                       <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.8, color: T.subtle, marginBottom: 14 }}>Progress</div>
                       {getWorkOrderProgressSteps(woData, allVisibleActivities).map((s, i, a) => (
-                        <div key={i} style={{ display: "flex", gap: 12, position: "relative" }}>
+                        <div key={i} role="listitem" aria-label={`${s.label}: ${s.done ? "complete" : "not recorded"}`} style={{ display: "flex", gap: 12, position: "relative" }}>
                           {i < a.length - 1 && <div style={{ position: "absolute", left: 9, top: 20, width: 2, height: 20, background: s.done && a[i + 1]?.done ? T.success : T.borderSoft }} />}
                           <div style={{ width: 20, height: 20, borderRadius: "50%", border: s.done ? "none" : `2px solid ${T.border}`, background: s.done ? T.success : T.surface, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                             {s.done && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><path d="M20 6L9 17l-5-5" /></svg>}

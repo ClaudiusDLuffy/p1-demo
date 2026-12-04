@@ -14,6 +14,8 @@ import type { CapitalCloseOutOutcome } from "./capitalCloseOut";
 import CloseReopenedFollowUpModal from "./CloseReopenedFollowUpModal";
 import { CloseOutNoInvoiceModal } from "./CloseOutNoInvoiceModal";
 import { RecordedBillingCloseOutModal } from "./RecordedBillingCloseOutModal";
+import { StaffFieldCompletionModal } from "./StaffFieldCompletionModal";
+import { canConfirmStaffFieldCompletion } from "./staffFieldCompletion";
 import { loadRecordedBillingEvidence, recordedBillingCloseOutError, type RecordedBillingEvidence } from "./recordedBillingCloseOut";
 import { isCapitalCloseOutWork, workOrderCloseOutOptions, workOrderCloseOutReviewSteps, type CloseOutAction, type CloseOutReviewSection, type CloseOutReviewStep, type CloseOutWorkOrder, type FollowUpCloseSnapshot } from "../../lib/workOrderCloseOut";
 
@@ -71,6 +73,7 @@ export function WorkOrderCloseOutPanel(props: Props) {
     {selected?.action === "choose" && capital && <CapitalCloseOutModal workOrderId={work.id} documents={props.capitalDocuments || []}
       hasCompleteEvidence={props.hasCompleteEvidence} billedBlocker={options.find(option => option.action === "capital_billed")?.blocked}
       completionBlocker={options.find(option => option.action === "capital_to_billing")?.blocked}
+      onConfirmFieldWork={canConfirmStaffFieldCompletion(work) ? () => choose("staff_complete") : undefined}
       onReviewDocument={invoiceId => { close(); props.onOpenBilling(work.id, invoiceId); }} onClose={close} onDone={props.onCapitalDone} />}
     {selected?.action === "choose" && !capital && <Modal title="Close out work order" description={work.id} width={600} onRequestClose={close}>
       <div className="space-y-4">
@@ -111,11 +114,13 @@ export function WorkOrderCloseOutPanel(props: Props) {
               }}>{step.label}</a>)}
           </p>}
         </section>)}
-        {!options.some(option => ["external_billing", "linked_billing", "reconcile_billing", "follow_up", "capital_complete", "no_invoice"].includes(option.action))
-          && !["capital", "closed"].includes(work.status) && <p className="text-sm">Finish field work and move the WO to billing first. Close out never checks out a technician or force-closes unfinished work.</p>}
+        {!options.some(option => ["staff_complete", "external_billing", "linked_billing", "reconcile_billing", "follow_up", "capital_complete", "no_invoice"].includes(option.action))
+          && !["capital", "closed"].includes(work.status) && <p className="text-sm">Finish field work and move the WO to billing first. Billing close-out never silently checks out a technician or force-closes unfinished work.</p>}
         <button type="button" className="btn-soft" onClick={close}>Cancel</button>
       </div>
     </Modal>}
+    {selected?.action === "staff_complete" && <StaffFieldCompletionModal key={selected.scope} workOrderId={work.id}
+      onClose={close} onContinue={() => choose("choose")} />}
     {selected?.action === "external_quote" && <CapitalSelfServiceModal workOrderId={work.id} action="capital_external_handoff" guidedCloseOut onClose={close} />}
     {selected?.action === "capital_complete" && <CapitalSelfServiceModal workOrderId={work.id} action="capital_confirmed_completion" guidedCloseOut onClose={close} />}
     {selected?.action === "external_billing" && <ExternalBillingModal workOrderId={work.id} guidedCloseOut onClose={close} />}
