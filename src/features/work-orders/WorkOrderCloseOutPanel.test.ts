@@ -32,6 +32,7 @@ function harness(initialActor: object | null = { id: "staff-A", role: "manager",
     "./CloseReopenedFollowUpModal": { default: "FollowUpForm" },
     "./CloseOutNoInvoiceModal": { CloseOutNoInvoiceModal: "NoInvoiceForm" },
     "./RecordedBillingCloseOutModal": { RecordedBillingCloseOutModal: "RecordedBillingForm" },
+    "./StaffFieldCompletionModal": { StaffFieldCompletionModal: "StaffCompletionForm" },
   });
   return { ...h, setActor: (next: object | null) => { actor = next; }, setRecordedEvidence: (next: object | null) => { recordedEvidence = next; } };
 }
@@ -39,6 +40,18 @@ function harness(initialActor: object | null = { id: "staff-A", role: "manager",
 for (const actor of [null, { role: "contractor", active: true }, { role: "manager", active: false },
   { role: "manager", active: true, staffPermissions: ["invoice_controller"] }]) test(`close-out controls are hidden from ${JSON.stringify(actor)}`, () => {
   assert.equal(harness(actor).render("WorkOrderCloseOutPanel", base), null);
+});
+
+test("unfinished field work opens staff confirmation from the same closeout entry, not a billing shortcut", () => {
+  const h = harness(); const props = { ...base, workOrder: { ...base.workOrder, status: "parts", functionalStatus: "Awaiting Parts" } };
+  let tree = h.render("WorkOrderCloseOutPanel", props); uiInvoke(button(tree, "Close out"), "onClick");
+  tree = h.render("WorkOrderCloseOutPanel", props); uiInvoke(button(tree, "Confirm work is complete"), "onClick");
+  tree = h.render("WorkOrderCloseOutPanel", props);
+  const form = find(tree, node => node.type === "StaffCompletionForm");
+  assert.equal(form.props.workOrderId, props.workOrder.id);
+  assert.equal(uiNodes(tree).some(node => node.type === "ExternalForm" || node.type === "LinkedForm"), false);
+  uiInvoke(form, "onContinue"); tree = h.render("WorkOrderCloseOutPanel", props);
+  assert.ok(uiNodes(tree).some(node => node.type === "Modal"));
 });
 
 for (const role of ["manager", "dispatcher", "back_office"]) test(`${role} gets one entry point; choosing an outcome opens an existing form without closing`, () => {

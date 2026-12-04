@@ -144,6 +144,20 @@ test("an authoritative pending count keeps the 7-Eleven progress step open", () 
   );
 });
 
+test("confirmed completion is shown without inventing missing start or equipment records", () => {
+  const steps = getWorkOrderProgressSteps({ status: "pending_invoice", functionalStatus: "Completed" });
+  assert.deepEqual(steps.find(step => step.label === "Work started"), { label: "Work started", done: false });
+  assert.deepEqual(steps.find(step => step.label === "Asset captured"), { label: "Asset captured", done: false });
+  assert.deepEqual(steps.find(step => step.label === "Completed"), { label: "Completed", done: true });
+  assert.deepEqual(steps.find(step => step.label === "7-Eleven updated"), { label: "7-Eleven updated", done: false });
+  assert.deepEqual(steps.find(step => step.label === "Closed"), { label: "Closed", done: false });
+});
+
+test("missing metadata never implies completion when field work is still unfinished", () => {
+  const steps = getWorkOrderProgressSteps({ status: "pending_invoice", functionalStatus: "Work in Progress" });
+  assert.deepEqual(steps.find(step => step.label === "Completed"), { label: "Completed", done: false });
+});
+
 test("reassignment activity is private even for legacy rows", () => {
   assert.equal(
     isInternalWorkOrderActivity({

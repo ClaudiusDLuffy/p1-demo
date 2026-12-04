@@ -6,6 +6,7 @@ import { Modal } from "../../components/ui/Modal";
 import { Input } from "../../components/ui/Input";
 import { T } from "../../lib/constants";
 import { useUnsavedChangesGuard } from "../../lib/forms/useUnsavedChangesGuard";
+import type { ModalDismissReason } from "../../lib/forms/dismissal";
 import { directoryActorScope } from "../../lib/counts/queryKeys";
 import { useDirectoryActor } from "../directory/queries";
 import { canRecordExternalBilling } from "../billing/externalBillingContracts";
@@ -24,6 +25,7 @@ type Props = {
   billedBlocker?: string; completionBlocker?: string;
   onReviewDocument(documentId: string | null): void;
   onClose(): void; onDone?(outcome: CapitalCloseOutOutcome): void;
+  onConfirmFieldWork?(): void;
 };
 
 /** One confirmation screen. Submission is an attestation, never a provider call. */
@@ -87,7 +89,16 @@ export function CapitalCloseOutModal(props: Props) {
   const billedBlocker = checkedOptions ? checkedBilling ? checkedBilling.blocked : changedCapital : props.billedBlocker;
   const blocker = completionBlocker || (outcome === "billed" ? billedBlocker : undefined);
   const dirty = !receipt && Boolean(outcome !== "billed" || documentId || invoiceReference !== null || quoteReference || markQuoteSubmitted);
-  const dismissal = useUnsavedChangesGuard({ dirty, busy, scopeKey: scope, onClose });
+  const dismissalTarget = useRef(onClose);
+  const dismissal = useUnsavedChangesGuard({ dirty, busy, scopeKey: scope, onClose: () => dismissalTarget.current() });
+  const requestClose = (reason: ModalDismissReason) => {
+    dismissalTarget.current = onClose; dismissal.requestClose(reason);
+  };
+  const requestFieldConfirmation = () => {
+    if (busy || uncertain || !props.onConfirmFieldWork) return;
+    dismissalTarget.current = props.onConfirmFieldWork;
+    dismissal.requestClose("cancel_button");
+  };
   const clearFieldError = (field: CapitalCloseOutField) => {
     setFieldError(current => current?.field === field ? null : current); setError("");
   };
@@ -141,7 +152,7 @@ export function CapitalCloseOutModal(props: Props) {
     } finally { if (current()) { sending.current = false; setBusy(false); } }
   }
   if (!canRecordExternalBilling(actor)) return null;
-  return <><Modal title="Close out capital" description={workOrderId} width={560} contentStyle={{ width: "100%", padding: 20 }} dismissDisabled={busy} onRequestClose={dismissal.requestClose}>
+  return <><Modal title="Close out capital" description={workOrderId} width={560} contentStyle={{ width: "100%", padding: 20 }} dismissDisabled={busy} onRequestClose={requestClose}>
     {receipt ? <div className="space-y-3"><p role="status">{receipt.outcome === "billed" ? "Completed and billed. Moved to History." : "Completed and sent to billing. This job remains open until billed."}</p>
       {error && <p role="alert">{error}</p>}<button type="button" className="btn-primary" onClick={onClose}>Done</button></div>
       : <form noValidate onSubmit={save} className="space-y-4">
@@ -192,11 +203,15 @@ export function CapitalCloseOutModal(props: Props) {
         {work.isPending && <p role="status">Loading current capital…</p>}
         {work.isError && <p role="alert">The capital could not load. <button type="button" disabled={busy} onClick={() => void work.refetch()}>Retry loading</button></p>}
         {blocker && hasCompleteEvidence && <p role="status" className="text-sm text-amber-800">{blocker}</p>}
+        {props.onConfirmFieldWork && <div className="space-y-2 rounded-lg border p-3">
+          <p className="text-sm">Technician has not finished the portal steps? Staff can verify completed field work here. This does not record billing.</p>
+          <button type="button" className="btn-soft min-h-11" disabled={busy || uncertain} onClick={requestFieldConfirmation}>Confirm work is complete</button>
+        </div>}
         <p className="text-sm">{outcome === "billed" ? "By confirming, you attest the job is complete and already billed using this invoice reference. Your confirmation is recorded; no billing date is assumed." : "By confirming, you attest the job is complete but still needs billing."} No new invoice or CSV export is created.</p>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           {document && <button type="button" className="btn-soft" disabled={busy || uncertain} onClick={() => props.onReviewDocument(document.id)}>Review existing document</button>}
-          <button type="button" className="btn-soft" disabled={busy} onClick={() => dismissal.requestClose("cancel_button")}>Cancel</button>
+          <button type="button" className="btn-soft" disabled={busy} onClick={() => requestClose("cancel_button")}>Cancel</button>
           <button type="submit" className="btn-primary min-h-11" disabled={busy || (!reconciling && (!work.data || work.isError || !hasCompleteEvidence || Boolean(blocker)))}>
             {busy ? "Recording…" : uncertain ? "Retry same request" : outcome === "billed" ? "Close and send to History" : "Confirm send to billing"}</button>
         </div>

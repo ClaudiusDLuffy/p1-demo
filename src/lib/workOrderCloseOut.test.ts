@@ -106,8 +106,9 @@ test("final billing, linked billing, external billing and unbilled closure are s
 
 for (const status of ["assigned", "unassigned", "wip", "parts", "pending_approval"]) test(`unfinished stage ${status} has no ordinary billing closure shortcut`, () => {
   const result = options({ workOrder: { ...workOrder, status, functionalStatus: "Work in Progress" } });
-  assert.deepEqual(result.map(option => option.action), ["review_billing"]);
-  assert.ok(result[0].blocked);
+  assert.deepEqual(result.map(option => option.action), ["staff_complete", "review_billing"]);
+  assert.equal(result[0].blocked, undefined);
+  assert.ok(result[1].blocked);
 });
 
 for (const [name, change] of Object.entries({

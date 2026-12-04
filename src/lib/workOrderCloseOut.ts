@@ -1,12 +1,14 @@
 import { billingClosureStatusEligible } from "../features/billing/billingClosurePolicy";
+import { canConfirmStaffFieldCompletion } from "../features/work-orders/staffFieldCompletion";
 
-export type CloseOutAction = "review_billing" | "reconcile_billing" | "external_quote" | "capital_complete" | "capital_billed" | "capital_to_billing" | "external_billing" | "linked_billing" | "follow_up" | "no_invoice";
+export type CloseOutAction = "staff_complete" | "review_billing" | "reconcile_billing" | "external_quote" | "capital_complete" | "capital_billed" | "capital_to_billing" | "external_billing" | "linked_billing" | "follow_up" | "no_invoice";
 export type CloseOutWorkOrder = {
   id: string; status: string; functionalStatus?: string | null; billingOnly?: boolean; isCapital?: boolean | null;
   workflowCycle?: number; contractorAssignmentVersion?: number; updatedAt?: string | null;
   hasPendingSevenElevenSync?: boolean; hasPendingContractorAttention?: boolean;
   visits?: { checkOutAt?: string | null }[];
   historyInvoiceCount?: number; billingInvoiceId?: string | null;
+  assignmentTransferPendingVisit?: boolean;
 };
 export type FollowUpCloseSnapshot = {
   id: string; workflowCycle: number; contractorAssignmentVersion: number; updatedAt: string | null;
@@ -93,6 +95,8 @@ export function workOrderCloseOutOptions(input: {
         : "Use the normal invoice process for this work order. Only confirm Billed to 7-Eleven after the actual customer handoff.",
       blocked: hasCurrentInvoice ? undefined : incompleteEvidence || (!billingClosureStatusEligible(work.status) ? "Finish field work and move this WO to billing before preparing the final invoice." : undefined) },
   ];
+  if (canConfirmStaffFieldCompletion(work)) options.unshift({ action: "staff_complete", label: "Confirm work is complete",
+    explanation: "Staff can verify finished field work without waiting for the technician. Any open visit needs its actual checkout. This does not bill, pay, or send the work order to History." });
   if (input.hasRecordedBillingEvidence) options.unshift({ action: "reconcile_billing", label: "Already billed, close work order",
     explanation: "Use the verified existing 7-Eleven billing record to repair this finished work order's open status. No new invoice, billing submission or export.", blocked: closingBlocker });
   if (billingClosureStatusEligible(work.status)) {
