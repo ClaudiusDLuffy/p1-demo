@@ -9,18 +9,22 @@ import { createCapitalRequestAttempt, createCapitalReviewAttempt } from "./comma
 import { useCapitalReviewContext } from "./queries";
 import { useCapitalReviewCommand } from "./useCapitalReviewCommand";
 
-export type CapitalDialogChoice = { workOrderId: string; requestId?: string; decision?: "approved" | "declined" };
+export type CapitalDialogChoice = { workOrderId: string; requestId?: string; decision?: "approved" | "declined"; preserveExistingCapital?: boolean };
 export function CapitalReviewDialog({ choice, onClose }: { choice: CapitalDialogChoice; onClose(): void }) {
   const actor = useDirectoryActor(); const id = useId(); const textRef = useRef<HTMLTextAreaElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null); const query = useCapitalReviewContext(choice.workOrderId, choice.requestId);
   const context = query.data; const request = context?.requests.find(row => row.id === choice.requestId);
   const scope = JSON.stringify([directoryScopeKey(actor), choice]); const command = useCapitalReviewCommand(scope);
   const review = Boolean(choice.requestId); const approve = choice.decision === "approved";
+  // The entry action freezes the staff's intent. A poll or uncertain response
+  // must not silently turn decision-only approval into capital reclassification.
+  const preservesCapital = review && approve && choice.preserveExistingCapital === true;
   const [text, setText] = useState(""); const [confirmed, setConfirmed] = useState(false); const [invalid, setInvalid] = useState("");
   const dismissal = useUnsavedChangesGuard({ dirty: !command.receipt && Boolean(text || confirmed || command.uncertain),
     busy: command.busy, scopeKey: scope, onClose });
   const allowed = Boolean(context && !query.isError && !query.isFetching && (review
-    ? canReviewCapital(actor) && context.actorKind === "staff" && request?.state === "pending" && (!approve || request.canApprove)
+    ? canReviewCapital(actor) && context.actorKind === "staff" && request?.state === "pending"
+      && (!approve || (preservesCapital ? request.canRecordExistingCapital : request.canApprove))
     : actor?.role === "contractor" && context.canRequest));
   async function submit(event: FormEvent) {
     event.preventDefault(); if (command.busy || command.receipt) return;
@@ -36,11 +40,13 @@ export function CapitalReviewDialog({ choice, onClose }: { choice: CapitalDialog
       ? createCapitalReviewAttempt(context, choice.requestId!, choice.decision!, text, confirmed)
       : createCapitalRequestAttempt(context, text));
   }
-  const title = !review ? "Request capital review" : approve ? "Approve capital request" : "Decline capital request";
+  const title = !review ? "Request capital review" : preservesCapital ? "Record capital request approval" : approve ? "Approve capital request" : "Decline capital request";
   return <><Modal title={title} width={620} dismissDisabled={command.busy} onRequestClose={dismissal.requestClose} initialFocusRef={textRef}>
     <p className="mb-3 break-words font-semibold">{choice.workOrderId}</p>
     {command.receipt ? <div role="status">
-      <p>{review ? approve ? "Approved and flagged capital. Continue through the existing quote and approval workflow."
+      <p>{review ? approve ? command.receipt.approvalMode === "existing_capital_preserved"
+        ? "Request approval recorded. The existing capital stage, quote, work authorization and visits were not changed."
+        : "Approved and flagged capital. Continue through the existing quote and approval workflow."
         : "Request declined. The contractor can see your explanation. The job has not been changed."
         : command.receipt.request.state === "pending" ? "Request sent to P1 for review. Your job status has not changed."
           : `Request was already ${command.receipt.request.state}. Close to view the decision.`}</p>
@@ -51,6 +57,7 @@ export function CapitalReviewDialog({ choice, onClose }: { choice: CapitalDialog
       </blockquote>}
       <p className="mb-3 text-sm">{!review
         ? "Tell P1 why replacement or capital work may be needed. Add supporting photos in this job’s Photos section if available. This request does not flag the job as capital or authorize additional work."
+        : preservesCapital ? "This job is already in the capital workflow. Record your approval of the technician’s request now, without re-flagging the job or changing its current stage, quote, work authorization or visits. This does not authorize additional work."
         : approve ? "This moves the job into the existing capital/quote workflow. It does not authorize replacement, submit a quote, or approve additional work."
           : "Explain the decision to the contractor. Declining leaves the job and its existing work unchanged."}</p>
       {query.isPending && <p role="status">Loading current request…</p>}
@@ -64,14 +71,16 @@ export function CapitalReviewDialog({ choice, onClose }: { choice: CapitalDialog
         <p className="text-sm">{text.length.toLocaleString()} / 1,000 characters · P1 and the assigned contractor can see the reason and decision.</p>
         {review && <label className="my-4 flex min-h-11 items-start gap-3"><input ref={confirmRef} type="checkbox" checked={confirmed}
           onChange={e => { setConfirmed(e.target.checked); setInvalid(""); }} className="mt-1 h-5 w-5 shrink-0" />
-          <span>I reviewed this request and confirm {approve ? "flagging this job for the capital/quote workflow" : "declining it with the explanation above"}.</span></label>}
+          <span>I reviewed this request and confirm {preservesCapital ? "approving the request while preserving the existing capital workflow"
+            : approve ? "flagging this job for the capital/quote workflow" : "declining it with the explanation above"}.</span></label>}
       </fieldset>
       <div id={`${id}-feedback`}>{(invalid || command.error) && <p role="alert" className="my-3 text-red-700">{invalid || command.error}</p>}</div>
       {command.uncertain && <p className="my-3">The fields are locked so Retry checks the same operation safely. Closing does not undo a request that may already have saved.</p>}
       <div className="mt-4 flex flex-wrap justify-end gap-3">
         <button type="button" className="btn-soft min-h-11" disabled={command.busy} onClick={() => dismissal.requestClose("cancel_button")}>Cancel</button>
         <button type="submit" className="btn-primary min-h-11" disabled={command.busy || (!allowed && !command.uncertain)}>
-          {command.busy ? "Saving…" : command.uncertain ? "Retry unchanged request" : !review ? "Send request to P1" : approve ? "Approve and flag capital" : "Decline request"}
+          {command.busy ? "Saving…" : command.uncertain ? "Retry unchanged request" : !review ? "Send request to P1"
+            : preservesCapital ? "Record approval only" : approve ? "Approve and flag capital" : "Decline request"}
         </button>
       </div>
     </form>}

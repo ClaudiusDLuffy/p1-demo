@@ -31,8 +31,9 @@ export function CapitalReviewInbox({ onOpenWorkOrder }: { onOpenWorkOrder(id: st
       {request.stale && <p className="text-sm">The assignment or cycle changed. Review before declining this old request; it cannot be approved.</p>}
       <div className="mt-3 flex flex-wrap gap-3">
         <button type="button" className="btn-soft min-h-11" onClick={() => onOpenWorkOrder(request.workOrderId)}>Open job {request.workOrderId}</button>
-        <button type="button" className="btn-primary min-h-11" disabled={query.isFetching || !request.canApprove}
-          onClick={() => setChoice({ workOrderId: request.workOrderId, requestId: request.id, decision: "approved" })}>Review for capital</button>
+        <button type="button" className="btn-primary min-h-11" disabled={query.isFetching || (!request.canApprove && !request.canRecordExistingCapital)}
+          onClick={() => setChoice({ workOrderId: request.workOrderId, requestId: request.id, decision: "approved", preserveExistingCapital: request.canRecordExistingCapital })}>
+          {request.canRecordExistingCapital ? "Record request approval" : "Review for capital"}</button>
         <button type="button" className="btn-soft min-h-11" disabled={query.isFetching}
           onClick={() => setChoice({ workOrderId: request.workOrderId, requestId: request.id, decision: "declined" })}>Decline with reason</button>
       </div>
