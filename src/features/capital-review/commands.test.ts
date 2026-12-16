@@ -79,3 +79,62 @@ test("SQL and UI keep contractor requests separate from direct reclassification 
   assert.match(sql, /r.result\|\|jsonb_build_object\('applied',false,'request'/);
   assert.doesNotMatch(sql, /http_post|net.http|notification_outbox|send_email|twilio|storage.objects/);
 });
+
+const existingContext = { ...staffContext, lifecycleVersion: 7, workOrderStatus: "pending_capital_completion",
+  requests: [{ ...row, canApprove: false, canRecordExistingCapital: true }] };
+const existingApproved = { ...approved, lifecycleVersion: 7, workOrderStatus: existingContext.workOrderStatus,
+  approvalMode: "existing_capital_preserved", workOrderChanged: false };
+test("existing-capital approval uses its decision-only endpoint and preserves exact parent status/version", async () => {
+  const calls: { name: string; args: unknown }[] = [];
+  const attempt = createCapitalReviewAttempt(existingContext, requestId, "approved", "", true, operation);
+  const result = await attempt(async (name, args) => { calls.push({ name, args }); return { data: existingApproved, error: null }; });
+  assert.equal(calls[0].name, "approve_existing_capital_request_v1");
+  assert.equal("p_decision" in (calls[0].args as object), false);
+  assert.equal(Object.isFrozen(calls[0].args), true);
+  assert.equal(result.lifecycleVersion, 7); assert.equal(result.workOrderStatus, "pending_capital_completion");
+  assert.equal(result.request.canRecordExistingCapital, false);
+  assert.equal((await attempt(transport({ ...existingApproved, applied: false }))).applied, false);
+});
+for (const [name, patch] of Object.entries({
+  increment: { lifecycleVersion: 8 }, regression: { workOrderStatus: "capital" },
+  missingMode: { approvalMode: undefined }, parentMutation: { workOrderChanged: true }, missingPreservation: { workOrderChanged: undefined },
+  operation: { operationId: requestId }, reviewer: { request: { ...approvedRow, reviewedBy: actor } },
+  evidence: { request: { ...approvedRow, reviewedAt: null } }, origin: { request: { ...approvedRow, requestedBy: staff } },
+})) test(`existing-capital receipt refuses ${name}`, async () => {
+  await assert.rejects(createCapitalReviewAttempt(existingContext, requestId, "approved", "", true, operation)(
+    transport({ ...existingApproved, ...patch })), e => capitalReviewError(e).uncertain);
+});
+test("existing-capital uncertain retry retains the exact operation, endpoint and immutable payload", async () => {
+  const input = structuredClone(existingContext), attempt = createCapitalReviewAttempt(input, requestId, "approved", "Verified existing capital", true, operation);
+  const calls: unknown[] = [];
+  await assert.rejects(attempt(async (name, args) => { calls.push({ name, args }); throw new TypeError("Synthetic response lost"); }));
+  input.lifecycleVersion = 99; input.workOrderStatus = "assigned";
+  const result = await attempt(async (name, args) => { calls.push({ name, args }); return {
+    data: { ...existingApproved, request: { ...approvedRow, reviewNote: "Verified existing capital" } }, error: null }; });
+  assert.deepEqual(calls[0], calls[1]); assert.equal(result.workOrderStatus, "pending_capital_completion");
+});
+test("new capability is backward compatible but never overrides stale, decided or conflicting availability", () => {
+  assert.equal(capitalContextSchema.parse(staffContext).requests[0].canRecordExistingCapital, false);
+  for (const patch of [{ stale: true }, { canApprove: true }, { state: "approved" }]) {
+    assert.equal(capitalContextSchema.safeParse({ ...existingContext, requests: [{ ...existingContext.requests[0], ...patch }] }).success, false);
+  }
+  assert.throws(() => createCapitalReviewAttempt({ ...existingContext, requests: [{ ...row, canApprove: false }] }, requestId, "approved", "", true, operation));
+  assert.throws(() => createCapitalReviewAttempt(existingContext, requestId, "approved", "", false, operation));
+});
+test("normal flagging and decline cannot accept a decision-only preservation receipt", async () => {
+  await assert.rejects(createCapitalReviewAttempt(staffContext, requestId, "approved", "", true, operation)(transport({
+    ...approved, approvalMode: "existing_capital_preserved", workOrderChanged: false })), e => capitalReviewError(e).uncertain);
+  const declined = { ...existingApproved, request: { ...approvedRow, state: "declined", reviewNote: "Continue repair" } };
+  await assert.rejects(createCapitalReviewAttempt(existingContext, requestId, "declined", "Continue repair", true, operation)(transport(declined)), e => capitalReviewError(e).uncertain);
+});
+test("decision-only SQL writes only the guarded request, with no data backfill or parent mutation", () => {
+  const sql = readFileSync("supabase/migrations/0193_record_existing_capital_request_approval.sql", "utf8");
+  const command = sql.slice(sql.indexOf("create function public.approve_existing_capital_request_v1"));
+  assert.match(command, /require_external_billing_actor\(\)/);
+  assert.match(command, /reviewed_at=clock_timestamp\(\)/);
+  assert.match(command, /review_operation_id is distinct from p_operation_id/);
+  assert.match(command, /r\.reviewed_by is distinct from a\.id/);
+  assert.match(command, /'approvalMode','existing_capital_preserved','workOrderChanged',false/);
+  assert.doesNotMatch(command, /update public\.work_orders|update public\.invoices|update public\.work_order_visits|insert into public\.activities|perform public\.flag_work_order_capital/);
+  assert.match(sql, /'canRecordExistingCapital'/);
+});

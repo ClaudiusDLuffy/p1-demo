@@ -12,6 +12,7 @@ export const capitalRequestSchema = z.object({
   reason: requestReason, createdAt: date, state: z.enum(["pending", "approved", "declined"]),
   reviewedBy: z.uuid().nullable(), reviewerName: z.string().max(200).nullable(), reviewNote: reviewText.nullable(),
   reviewedAt: date.nullable(), stale: z.boolean(), canApprove: z.boolean(),
+  canRecordExistingCapital: z.boolean().default(false),
 }).superRefine((value, context) => {
   const decided = value.reviewedBy !== null && value.reviewerName !== null && value.reviewNote !== null && value.reviewedAt !== null;
   if (value.state === "pending" ? [value.reviewedBy, value.reviewerName, value.reviewNote, value.reviewedAt].some(v => v !== null)
@@ -19,6 +20,9 @@ export const capitalRequestSchema = z.object({
     context.addIssue({ code: "custom", message: "Incomplete capital review evidence" });
   }
   if (value.canApprove && (value.state !== "pending" || value.stale)) context.addIssue({ code: "custom", message: "Invalid review availability" });
+  if (value.canRecordExistingCapital && (value.state !== "pending" || value.stale || value.canApprove)) {
+    context.addIssue({ code: "custom", message: "Invalid existing-capital review availability" });
+  }
 });
 export type CapitalRequest = z.infer<typeof capitalRequestSchema>;
 export const capitalContextSchema = z.object({
@@ -36,6 +40,7 @@ export const capitalReceiptSchema = z.object({
   action: z.enum(["request", "review"]), operationId: z.uuid(), applied: z.boolean(),
   workOrderId: workId, assignmentVersion: version, workflowCycle: version, lifecycleVersion: version,
   workOrderStatus: z.string().min(1), request: capitalRequestSchema,
+  approvalMode: z.literal("existing_capital_preserved").optional(), workOrderChanged: z.literal(false).optional(),
 });
 export type CapitalReceipt = z.infer<typeof capitalReceiptSchema>;
 export const capitalCursorSchema = z.object({ createdAt: date, id: z.uuid() });
@@ -52,6 +57,7 @@ export type CapitalReviewFunctions = {
   get_capital_review_context_v1: { Args: { p_work_order_id: string; p_request_id?: string }; Returns: Json };
   request_capital_review_v1: { Args: Versions & { p_request_id: string; p_reason: string }; Returns: Json };
   review_capital_request_v1: { Args: Versions & { p_request_id: string; p_operation_id: string; p_decision: string; p_note: string; p_confirmed: boolean }; Returns: Json };
+  approve_existing_capital_request_v1: { Args: Versions & { p_request_id: string; p_operation_id: string; p_note: string; p_confirmed: boolean }; Returns: Json };
   get_capital_review_alert_count_v1: { Args: Record<never, never>; Returns: number };
   list_capital_review_inbox_v1: { Args: { p_cursor?: Json; p_limit: number }; Returns: Json };
 };

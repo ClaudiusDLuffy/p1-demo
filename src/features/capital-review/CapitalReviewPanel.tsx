@@ -22,8 +22,10 @@ export function CapitalReviewPanel({ workOrderId }: { workOrderId: string }) {
         {request.reviewedAt && <p className="whitespace-pre-wrap text-sm">{request.reviewerName} · {new Date(request.reviewedAt).toLocaleString()}{request.reviewNote ? `\n${request.reviewNote}` : ""}</p>}
         {request.stale && <p className="text-sm">This request belongs to an earlier assignment or work cycle.</p>}
         {context.actorKind === "staff" && request.state === "pending" && <div className="mt-3 flex flex-wrap gap-3">
-          <button type="button" className="btn-primary min-h-11" disabled={query.isFetching || !request.canApprove}
-            onClick={() => setChoice({ workOrderId, requestId: request.id, decision: "approved" })}>Review for capital</button>
+          <button type="button" className="btn-primary min-h-11"
+            onClick={() => setChoice({ workOrderId, requestId: request.id, decision: "approved", preserveExistingCapital: request.canRecordExistingCapital })}
+            disabled={query.isFetching || (!request.canApprove && !request.canRecordExistingCapital)}>
+            {request.canRecordExistingCapital ? "Record request approval" : "Review for capital"}</button>
           <button type="button" className="btn-soft min-h-11" disabled={query.isFetching}
             onClick={() => setChoice({ workOrderId, requestId: request.id, decision: "declined" })}>Decline with reason</button>
         </div>}
