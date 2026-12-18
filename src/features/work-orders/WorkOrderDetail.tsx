@@ -83,6 +83,7 @@ import { LinkedBillingPanel } from "../billing/LinkedBillingPanel";
 import { WorkOrderCloseOutPanel } from "./WorkOrderCloseOutPanel";
 import { CapitalReviewPanel } from "../capital-review/CapitalReviewPanel";
 import { isCapitalCloseOutWork, type CloseOutReviewSection } from "../../lib/workOrderCloseOut";
+import { BillingOnlyDispatchRecovery } from "./BillingOnlyDispatchRecovery";
 
 const WorkReportForm = dynamic(
   () => import("./WorkReportForm"),
@@ -1115,14 +1116,8 @@ export default function WorkOrderDetail(props: any) {
                   status={woData.status} workflowCycle={woData.workflowCycle} showActions={!focused && !isCapitalCloseOutWork(woData)} />}
                 {isManager && !invoiceController && <LinkedBillingPanel key={`linked-${woData.id}`} workOrderId={woData.id}
                   status={woData.status} showActions={!focused && !isCapitalCloseOutWork(woData)} onOpenWorkOrder={id => { setSelectedWO(id); setPage("wo_detail"); }} />}
-                {isManager && woData.billingOnly && (
-                  <div role="status" className="card" style={{ padding: "12px 16px", marginBottom: 12, background: "#FFFBEB", borderColor: "#F59E0B" }}>
-                    <div style={{ color: "#92400E", fontSize: 12, fontWeight: 800 }}>Billing only · do not dispatch</div>
-                    <div style={{ color: "#A16207", fontSize: 10, marginTop: 3 }}>
-                      This work order was sent directly to Ready to Bill. Contractor assignment and dispatch notifications are disabled.
-                    </div>
-                  </div>
-                )}
+                {isManager && !invoiceController && <BillingOnlyDispatchRecovery key={`${woData.id}:${currentUser.id}`}
+                  workOrderId={woData.id} billingOnly={woData.billingOnly} status={woData.status} />}
 
                 {woData.status === "closed" && isManager && !invoiceController && (
                   <div className="card" style={{ padding: "14px 16px", marginBottom: 12, background: T.surface, border: `1px solid ${T.accentRing}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}>
