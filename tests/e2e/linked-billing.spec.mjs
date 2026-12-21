@@ -19,8 +19,13 @@ async function openForm(page, source) {
 }
 async function selectInvoice(dialog, f) {
   await dialog.getByLabel("Billing work order number (required)").fill(f.target);
+  await expect(dialog.getByLabel("Filter by invoice number (optional)")).toHaveValue("");
+  await expect(dialog).toContainText("2. Select a portal invoice (required)");
+  await expect(dialog.getByRole("checkbox")).toBeDisabled();
   await dialog.getByRole("button", { name: "Find submitted invoices" }).click();
   await dialog.getByRole("radio", { name: new RegExp(f.number) }).check();
+  await expect(dialog.getByLabel("Filter by invoice number (optional)")).toHaveValue("");
+  await expect(dialog.getByRole("checkbox")).toBeEnabled();
 }
 async function fill(dialog, f) {
   await selectInvoice(dialog, f);

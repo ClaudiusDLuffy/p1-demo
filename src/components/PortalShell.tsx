@@ -82,6 +82,7 @@ import SubDispatchView from "../features/contractors/SubDispatchView";
 import StaffWorkHub from "../features/staff-work/StaffWorkHub";
 import ReceivingDispatchQueue from "../features/receiving-dispatch/ReceivingDispatchQueue";
 import { CapitalReviewAlertBanner, CapitalReviewInbox } from "../features/capital-review/CapitalReviewAlerts";
+import { ContractorPriorityAlerts } from "../features/priority-alerts/ContractorPriorityAlerts";
 import {
   addStaffWorkTodo,
   completeStaffWorkTodo,
@@ -3264,6 +3265,9 @@ function PortalApplication({ currentUser, initialPage, refreshCurrentProfile, au
           style={{ flex: 1, overflowY: "auto", overflowX: "hidden", padding: 28, paddingBottom: 80 }}
         >
           {isManager && !invoiceController && <CapitalReviewAlertBanner onReview={() => setPage("staff_work")} />}
+          {currentUser.role === "contractor" && <ContractorPriorityAlerts key={currentUser.id} onOpen={workOrderId => {
+            setWorkOrderReturnPage(page); setSelectedWO(workOrderId); setAiNote(null); setPage("wo_detail");
+          }} />}
           <Dashboard
             page={page}
             isManager={isManager}

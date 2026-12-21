@@ -65,7 +65,7 @@ export function LinkedBillingModal({ workOrderId, onClose, guidedCloseOut = fals
         <p className="text-sm">Both histories show the link. No invoice or additional revenue was created, and 7-Eleven submission status was not changed.</p>
         <button type="button" className="btn-primary" onClick={onClose}>Done</button>
       </div> : <form noValidate className="space-y-4" onSubmit={save}>
-        <p className="text-sm">Use this when an existing portal invoice on another work order already covers this work. This is not external billing and does not merge the jobs.</p>
+        <p className="text-sm">Use this when an existing P1 portal invoice on another work order already covers this work. Billing recorded only in QuickBooks or another external system uses “Billed outside the portal” instead. This does not merge the jobs.</p>
         {Boolean(work.data?.workflowCycle) && <p className="text-sm">This links only the current follow-up (cycle {work.data?.workflowCycle}). Previously billed P1 invoices stay unchanged; the selected invoice must cover the additional work.</p>}
         {work.isPending && <p role="status">Loading current work order…</p>}
         {work.isError && <p role="alert">The work order could not be loaded. <button type="button" className="btn-soft" onClick={() => void work.refetch()}>Retry loading</button></p>}
@@ -79,7 +79,7 @@ export function LinkedBillingModal({ workOrderId, onClose, guidedCloseOut = fals
           </label>
           <p className="text-xs">{guidedCloseOut ? "Your confirmed invoice coverage supplies the audit note automatically. Add any useful details." : "5–1,000 characters. Explain why billing is under the other work order."}</p>
           <p className="text-sm font-semibold">3. Confirm coverage and close</p>
-          {!candidate && <p id={`${fieldId}-selection-help`} className="text-sm">First find and select an invoice above to enable the confirmation box.</p>}
+          {!candidate && <p id={`${fieldId}-selection-help`} className="text-sm">First find and select an invoice above to enable the confirmation box. Typing an invoice number is optional; selecting a portal invoice is required.</p>}
           <label className="flex min-h-11 items-start gap-2 rounded-lg border border-p1-border p-3 text-sm">
             <input ref={confirmation} type="checkbox" className="mt-1 shrink-0" checked={confirmed} disabled={!candidate || busy || uncertain}
               aria-describedby={!candidate ? `${fieldId}-selection-help` : undefined}

@@ -29,15 +29,20 @@ function setup() {
 test("picker explains find, select and exact-filter semantics without searching or selecting on open", () => {
   const h = setup(); const tree = h.render();
   assert.equal(h.options().enabled, false); assert.equal(h.selected.length, 0);
-  assert.match(uiText(tree), /Find the invoice on the other work order/);
+  assert.match(uiText(tree), /Search for invoices on the other work order/);
+  assert.match(uiText(tree), /Filter by invoice number \(optional\)/);
+  assert.match(uiText(tree), /2\. Select a portal invoice \(required\)/);
+  assert.match(uiText(tree), /Selecting an invoice enables the confirmation box/);
+  assert.match(uiText(tree), /Typing its number above does not select it/);
   assert.match(uiText(tree), /including NA or N\/A, is an exact invoice-number filter/);
 });
 test("a work-order number alone, or one search result, never silently selects billing coverage", () => {
   const h = setup(); h.fill("-work", candidate.workOrderId); h.click("Find submitted invoices");
   h.setResult({ isSuccess: true, data: { items: [candidate], hasMore: false } });
   const tree = h.render(); const radio = find(tree, node => node.props.type === "radio");
+  assert.equal(((h.options().queryKey as unknown[])[2] as { invoiceNumber: string }).invoiceNumber, "");
   assert.equal(radio.props.checked, false); assert.equal(h.props.selected, null);
-  assert.match(uiText(tree), /2\. Select the invoice/);
+  assert.match(uiText(tree), /2\. Select a portal invoice \(required\)/);
   uiInvoke(radio, "onChange"); assert.equal(h.props.selected, candidate);
   assert.match(uiText(h.render()), /Selected invoice: #SYNTHETIC-BILL/);
 });
@@ -46,8 +51,17 @@ test("NA remains an exact search; a clear explicit action removes that filter an
   h.click("Find submitted invoices"); h.render();
   assert.equal((h.options().queryKey as unknown[])[2] && ((h.options().queryKey as unknown[])[2] as { invoiceNumber: string }).invoiceNumber, "NA");
   h.setResult({ isSuccess: true, data: { items: [], hasMore: false } });
-  h.click("Search all invoices on this WO"); h.render();
+  h.click("Search without invoice filter"); h.render();
   assert.equal(JSON.stringify((h.options().queryKey as unknown[])[2]), JSON.stringify({ workOrderId: candidate.workOrderId, invoiceNumber: "" }));
+  assert.equal(h.props.selected, null);
+});
+test("empty search explains external billing without requesting a new invoice", () => {
+  const h = setup(); h.fill("-work", candidate.workOrderId); h.click("Find submitted invoices");
+  h.setResult({ isSuccess: true, data: { items: [], hasMore: false } });
+  const text = uiText(h.render());
+  assert.match(text, /No eligible submitted P1 invoices found/);
+  assert.match(text, /cancel this form and choose “Billed outside the portal”/);
+  assert.match(text, /Do not create another invoice for work already billed externally/);
   assert.equal(h.props.selected, null);
 });
 test("editing either field clears previously selected coverage and results", () => {

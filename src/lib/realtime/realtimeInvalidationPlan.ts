@@ -5,11 +5,12 @@ import { directoryActorScope, invoiceByIdKey, invoiceCountKey, invoicePagesKey,
   portalNavigationSummaryKey, workOrderByIdKey, workOrderCountKey, workOrderDetailsKey,
   workOrderPagesKey, workOrderPartsKey, p1PartCostsKey, billableP1PartsKey, billingWorkOrderVisitsKey } from "../counts/queryKeys";
 import type { NormalizedRealtimeEvent, RealtimeDomain } from "./realtimeEvent";
+import { PRIORITY_ALERT_QUERY_ROOT } from "../../features/priority-alerts/contracts";
 
 export type RealtimeFamily = "work_pages" | "work_counts" | "work_detail" | "work_children" | "child_counts" | "navigation"
   | "invoice_pages" | "invoice_counts" | "invoice_detail" | "billing_pages" | "billing_counts" | "billing_detail"
   | "parts" | "billing_parts" | "visits" | "estimates" | "staff_todos" | "staff_reads"
-  | "holds" | "export_queue" | "receiving" | "financial" | "sms" | "directory" | "directory_workload";
+  | "holds" | "export_queue" | "receiving" | "financial" | "sms" | "directory" | "directory_workload" | "priority_alerts";
 export type InvalidationTarget = {
   readonly family: RealtimeFamily;
   readonly id?: string;
@@ -34,6 +35,7 @@ export function planRealtimeEvent(event: NormalizedRealtimeEvent, actor: Directo
     case "work_orders":
     case "assignments":
       add("work_pages"); add("work_counts"); add("navigation"); work("work_detail"); work("work_children");
+      if (actor.role === "contractor") add("priority_alerts");
       for (const id of new Set([event.companyId, event.previousCompanyId])) add("directory_workload", id ?? undefined);
       break;
     case "activities":
@@ -81,6 +83,7 @@ export function planRealtimeEvent(event: NormalizedRealtimeEvent, actor: Directo
     case "parts_sms": add("sms"); break;
     case "directories":
     case "permissions":
+      if (actor.role === "contractor") add("priority_alerts");
       add("directory", event.profileId ?? event.recordId ?? undefined, undefined, event.companyId ?? undefined);
       if (event.recordId && event.recordId !== event.profileId) add("directory", event.recordId, undefined, event.companyId ?? undefined);
       if (event.previousCompanyId && event.previousCompanyId !== event.companyId) add("directory", event.profileId ?? undefined, undefined, event.previousCompanyId);
@@ -155,6 +158,7 @@ export function matchesRealtimeTarget(key: QueryKey, target: InvalidationTarget,
     case "work_children": return exactScoped(key, workOrderDetailsKey("")[0], target.id, scope);
     case "child_counts": return key[0] === "work-order-child-count" && key[1] === scope && (!target.id || key[2] === target.id);
     case "navigation": return begins(key, portalNavigationSummaryKey(scope));
+    case "priority_alerts": return actor.role === "contractor" && key[0] === PRIORITY_ALERT_QUERY_ROOT && key[1] === scope;
     case "invoice_pages": return begins(key, invoicePagesKey(scope));
     case "invoice_counts": return begins(key, invoiceCountKey(scope));
     case "invoice_detail": return exactScoped(key, invoiceByIdKey("")[0], target.id, scope);
@@ -193,7 +197,7 @@ export function matchesRealtimeTarget(key: QueryKey, target: InvalidationTarget,
 }
 export const ALL_REALTIME_FAMILIES: readonly RealtimeFamily[] = ["work_pages", "work_counts", "work_detail", "work_children", "child_counts", "navigation",
   "invoice_pages", "invoice_counts", "invoice_detail", "billing_pages", "billing_counts", "billing_detail", "parts", "billing_parts", "visits", "estimates",
-  "staff_todos", "staff_reads", "holds", "export_queue", "receiving", "financial", "sms", "directory", "directory_workload"];
+  "staff_todos", "staff_reads", "holds", "export_queue", "receiving", "financial", "sms", "directory", "directory_workload", "priority_alerts"];
 /** Foreground/manual fallback is finite, actor scoped, and active-query-only. */
 export const foregroundRealtimePlan: RealtimeInvalidationPlan = { targets: ALL_REALTIME_FAMILIES.map(family => ({ family })), refreshIdentity: false };
 export function matchesRealtimePlan(key: QueryKey, plan: RealtimeInvalidationPlan, actor: DirectoryActor): boolean {
