@@ -112,11 +112,14 @@ for(const width of [1440,320]) {
     const dialog=page.getByRole('dialog',{name:'Billed under another work order',exact:true});
     await expect(dialog.getByRole('checkbox')).toBeDisabled();await expect(dialog).toContainText('First find and select an invoice above');
     await dialog.getByLabel('Billing work order number (required)').fill(f.target);
-    await dialog.getByLabel('Exact invoice number (optional)').fill('NA');
+    await expect(dialog).toContainText('2. Select a portal invoice (required)');
+    await expect(dialog).toContainText('Typing an invoice number is optional; selecting a portal invoice is required.');
+    await dialog.getByLabel('Filter by invoice number (optional)').fill('NA');
     await dialog.getByRole('button',{name:'Find submitted invoices',exact:true}).click();
     await expect(dialog.getByText(/No eligible submitted P1 invoices found/)).toBeVisible();
-    await dialog.getByRole('button',{name:'Search all invoices on this WO',exact:true}).click();
-    await expect(dialog.getByLabel('Exact invoice number (optional)')).toHaveValue('');
+    await expect(dialog).toContainText('Do not create another invoice for work already billed externally.');
+    await dialog.getByRole('button',{name:'Search without invoice filter',exact:true}).click();
+    await expect(dialog.getByLabel('Filter by invoice number (optional)')).toHaveValue('');
     await expect(dialog.getByRole('radio',{name:new RegExp(f.number)})).toBeVisible();
     await expect(dialog.getByRole('checkbox')).toBeDisabled();expect(linkedBillingCounts(f.source).links).toBe(0);
     await dialog.getByRole('radio',{name:new RegExp(f.number)}).check();await expect(dialog.getByRole('checkbox')).toBeEnabled();

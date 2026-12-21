@@ -92,7 +92,7 @@ test('coverage checkbox requires a selected invoice on a different WO, not just 
   await dialog.getByRole('button', { name: 'Billed under another work order', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Billed under another work order', exact: true });
   await expect(form.getByRole('checkbox')).toBeDisabled();
-  await form.getByLabel('Exact invoice number (optional)').fill(f.number);
+  await form.getByLabel('Filter by invoice number (optional)').fill(f.number);
   await expect(form.getByRole('checkbox')).toBeDisabled();
   await form.getByRole('button', { name: 'Find submitted invoices', exact: true }).click();
   await expect(form.getByRole('alert')).toContainText('Enter a different work order number');
