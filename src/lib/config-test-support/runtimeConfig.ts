@@ -19,7 +19,7 @@ export function configurationFixture(name: string, environment: EnvironmentValue
     isCronAuthorized: (request: Request) => isCronAuthorized(request, values()), assertScheduledJobsAllowed: () => assertScheduledJobsAllowed(values()),
   };
   if (name.endsWith("/config/server/graph")) return {
-    graphDeliveryConfigurationError: (_values: unknown, options?: { includeOwnerRecipients?: boolean }) => graphDeliveryConfigurationError(values(), options),
+    graphDeliveryConfigurationError: (_values: unknown, options?: { includeOwnerRecipients?: boolean; includeDispatchRecipients?: boolean }) => graphDeliveryConfigurationError(values(), options),
   };
   if (name.endsWith("/config/server/emailIntake")) return { getEmailIntakeConfig: () => getEmailIntakeConfig(values()) };
   return undefined;

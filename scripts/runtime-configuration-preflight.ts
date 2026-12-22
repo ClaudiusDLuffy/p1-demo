@@ -3,6 +3,7 @@ import ts from "typescript";
 import { ConfigurationError, requireConfigured, type ConfigurationResult, type EnvironmentValues } from "../src/lib/config/shared";
 import { getServerPublicSupabaseConfig, getServerSupabaseConfig } from "../src/lib/config/server/supabase";
 import { getGraphConfig } from "../src/lib/config/server/graph";
+import { getDispatchRecipientConfiguration } from "../src/lib/config/server/dispatchRecipients";
 import { getTwilioConfig } from "../src/lib/config/server/twilio";
 import { getEmailIntakeConfig } from "../src/lib/config/server/emailIntake";
 import { getCronConfig } from "../src/lib/config/server/cron";
@@ -99,6 +100,7 @@ export function evaluateRuntimePreflight(values: EnvironmentValues, manifest: un
     check("app_environment", () => getAppEnvironment(values)), check("portal_origin", () => getPortalOrigin(values)),
     check("cron", () => getCronConfig(values)), check("scheduled_jobs", () => assertScheduledJobsAllowed(values)),
     optional("graph", getGraphConfig(values)), optional("twilio", getTwilioConfig(values)), optional("quickbooks", getQuickBooksConfiguration(values)),
+    check("dispatch_recipients", () => getDispatchRecipientConfiguration(values)),
     check("email_intake", () => { if (!getEmailIntakeConfig(values).enabled) throw new ConfigurationError("FEATURE_DISABLED", "email_intake"); }),
     check("intended_environment", () => {
       const expected = options.environment ?? (options.synthetic ? "test" : undefined);
@@ -123,6 +125,7 @@ export function evaluateRuntimePreflight(values: EnvironmentValues, manifest: un
       if (owner.owner === "parts_sms" && partsSms === "disabled") throw new ConfigurationError("FEATURE_DISABLED", "twilio");
       if (owner.owner === "parts_sms" && !partsSms) throw new ConfigurationError("CONFIG_INCOMPLETE", "twilio");
       getServerSupabaseConfig(values); getCronConfig(values); getPortalOrigin(values);
+      if (owner.owner === "receiving_dispatch") getDispatchRecipientConfiguration(values);
       const provider = owner.provider === "graph" ? getGraphConfig(values) : getTwilioConfig(values);
       if (provider.status !== "configured") {
         // Optional-group absence is an error when an active schedule owns it.

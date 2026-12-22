@@ -27,7 +27,7 @@ const config = ts.readConfigFile('tsconfig.json', ts.sys.readFile);
 assert.equal(config.error, undefined);
 const options = ts.parseJsonConfigFileContent(config.config, ts.sys, process.cwd()).options;
 const serverConfig = resolve('src/lib/config/server');
-const names = /\b(?:SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET|OUTLOOK_CLIENT_SECRET|TWILIO_AUTH_TOKEN|TWILIO_API_KEY_SECRET|QUICKBOOKS_(?:SANDBOX|PRODUCTION)_CLIENT_SECRET|QUICKBOOKS_TOKEN_ENCRYPTION_KEY(?:_V\d+)?)\b/;
+const names = /\b(?:SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET|OUTLOOK_CLIENT_SECRET|TWILIO_AUTH_TOKEN|TWILIO_API_KEY_SECRET|CONTRACTOR_DISPATCH_EXTRA_RECIPIENTS|QUICKBOOKS_(?:SANDBOX|PRODUCTION)_CLIENT_SECRET|QUICKBOOKS_TOKEN_ENCRYPTION_KEY(?:_V\d+)?)\b/;
 if (process.argv.includes('--self-test')) {
   const source = ts.createSourceFile('synthetic.ts', `import type { A } from './erased';
     import { type B } from './also-erased'; export type { C } from './erased-export';
@@ -35,7 +35,7 @@ if (process.argv.includes('--self-test')) {
     const common = require('./common'); import alias = require('./alias');`, ts.ScriptTarget.Latest, true);
   assert.deepEqual(edges(source), ['./static', './reexport', './lazy', './common', './alias']);
   assert.throws(() => edges(ts.createSourceFile('synthetic.ts', 'import(runtimePath)', ts.ScriptTarget.Latest, true)), /Computed runtime dependency/);
-  for (const name of ['CRON_SECRET', 'SUPABASE_SECRET_KEY', 'OUTLOOK_CLIENT_SECRET', 'TWILIO_API_KEY_SECRET', 'QUICKBOOKS_PRODUCTION_CLIENT_SECRET', 'QUICKBOOKS_TOKEN_ENCRYPTION_KEY_V2']) assert.ok(names.test(name));
+  for (const name of ['CRON_SECRET', 'SUPABASE_SECRET_KEY', 'OUTLOOK_CLIENT_SECRET', 'TWILIO_API_KEY_SECRET', 'CONTRACTOR_DISPATCH_EXTRA_RECIPIENTS', 'QUICKBOOKS_PRODUCTION_CLIENT_SECRET', 'QUICKBOOKS_TOKEN_ENCRYPTION_KEY_V2']) assert.ok(names.test(name));
 }
 const visited = new Set(); let roots = 0;
 function visit(path) {

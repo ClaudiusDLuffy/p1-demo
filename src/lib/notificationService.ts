@@ -1,6 +1,7 @@
 import { getAccessToken, sendEmail } from "./graphClient";
 import { getPortalOrigin } from "./config/server/appEnvironment";
 import { getNotificationOwnerEmails } from "./config/server/graph";
+import { getContractorDispatchExtraRecipients } from "./config/server/dispatchRecipients";
 import { logIntakeOutcome } from "./server/logIntakeOutcome";
 import {
   isWorkOrderPriority,
@@ -200,12 +201,15 @@ export const createDispatchNotificationPlan = (
   const contractorAssigned = input.contractorAssigned
     ?? Boolean(contractorEmail || contractorName);
   const contractorRecipients = contractorAssigned
-    ? [...new Set([
+    ? [
         ...(contractorEmail ? [contractorEmail] : []),
         ...(isProOpsAssignment(contractorEmail, contractorName)
           ? ["service@pro-opsinc.com"]
           : []),
-      ])]
+        ...getContractorDispatchExtraRecipients(contractorEmail),
+      ].filter((email, index, recipients) => recipients.findIndex(
+        recipient => recipient.trim().toLowerCase() === email.trim().toLowerCase(),
+      ) === index)
     : [];
   const internalRecipients = [...new Set([
     ...configuredOwnerEmails,

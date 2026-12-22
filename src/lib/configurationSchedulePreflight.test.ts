@@ -50,6 +50,14 @@ test("disabled email intake is exempt without bypassing receiving and financial 
   assert.equal(status(result, "schedule_receiving_dispatch"), "configured");
   assert.equal(status(run({ ...production, ...graph, EMAIL_INTAKE_ENABLED: "true" }), "schedule_email_intake"), "incomplete");
 });
+test("dispatch recipient preflight reports only safe configuration names and affects only its schedule", () => {
+  const result = run({ ...production, ...graph, CONTRACTOR_DISPATCH_EXTRA_RECIPIENTS: "synthetic-private-malformed-rule" });
+  assert.equal(status(result, "dispatch_recipients"), "invalid");
+  assert.equal(status(result, "schedule_receiving_dispatch"), "invalid");
+  assert.equal(status(result, "schedule_financial_notifications"), "configured");
+  assert.equal(result.exitCode, 1);
+  assert.doesNotMatch(JSON.stringify(result), /synthetic-private-malformed-rule|synthetic-secret|synthetic@example/);
+});
 test("active parts schedule needs explicit database-setting declaration and matching provider configuration", () => {
   const unknown = run(undefined, undefined, undefined, { ...options, partsSms: undefined });
   assert.equal(status(unknown, "parts_sms_database_setting_attestation"), "incomplete"); assert.equal(unknown.exitCode, 1);

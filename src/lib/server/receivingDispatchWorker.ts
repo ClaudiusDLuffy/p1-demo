@@ -4,6 +4,7 @@ import { getAccessToken, isGraphHttpError, sendEmail } from "../graphClient";
 import { createReceivingDispatchNotification } from "../notificationService";
 import { createServerClient } from "../supabase/server";
 import { requireGraphConfig, getNotificationOwnerEmails } from "../config/server/graph";
+import { getDispatchRecipientConfiguration } from "../config/server/dispatchRecipients";
 import { getPortalOrigin } from "../config/server/appEnvironment";
 
 const MAX_BATCH = 25;
@@ -139,6 +140,7 @@ export async function drainReceivingDispatches(limit = MAX_BATCH): Promise<Recei
     accessToken: () => {
       requireGraphConfig();
       getNotificationOwnerEmails();
+      getDispatchRecipientConfiguration();
       getPortalOrigin();
       return getAccessToken();
     },

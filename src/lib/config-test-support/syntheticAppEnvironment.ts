@@ -7,6 +7,7 @@ export function installSyntheticAppEnvironment() {
     NODE_ENV: "test", P1_APP_ENV: "development", NEXT_PUBLIC_P1_APP_ENV: "development",
     NEXT_PUBLIC_APP_URL: "https://portal.example.invalid", PORTAL_URL: undefined,
     VERCEL_ENV: undefined, P1_EXPECTED_SUPABASE_PROJECT_REF: undefined,
+    CONTRACTOR_DISPATCH_EXTRA_RECIPIENTS: undefined,
   };
   let previous: Record<string, string | undefined> = {};
   beforeEach(() => {

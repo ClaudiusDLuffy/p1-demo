@@ -107,4 +107,9 @@ test("cron GET and POST share service authentication and safe configuration chec
   for (const key of ["OUTLOOK_TENANT_ID", "OUTLOOK_CLIENT_ID", "OUTLOOK_CLIENT_SECRET", "OUTLOOK_USER_EMAIL"]) env[key] = "synthetic";
   env.OUTLOOK_USER_EMAIL = "synthetic@example.invalid";
   assert.equal((await route.GET(request())).status, 200); assert.equal(drained, 2);
+  env.CONTRACTOR_DISPATCH_EXTRA_RECIPIENTS = "synthetic-private-malformed-rule";
+  const invalid = await route.GET(request());
+  assert.equal(invalid.status, 503); assert.equal(drained, 3, "Lease recovery remains active during invalid recipient configuration");
+  const body = await invalid.text();
+  assert.match(body, /CONFIG_INVALID/); assert.doesNotMatch(body, /synthetic-private-malformed-rule|synthetic@example/);
 });
