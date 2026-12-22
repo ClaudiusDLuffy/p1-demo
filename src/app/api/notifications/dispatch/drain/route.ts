@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
     return await runRequestOperation(context, async () => {
   if (!authorized(request)) return await finalizeApiResponse(await NextResponse.json({ error: "Unauthorized" }, { status: 401 }), context);
   assertScheduledJobsAllowed();
-  const configurationError = graphDeliveryConfigurationError(undefined, { includeOwnerRecipients: true });
+  const configurationError = graphDeliveryConfigurationError(undefined, { includeOwnerRecipients: true, includeDispatchRecipients: true });
   const configured = !configurationError;
   try {
     // Database lease recovery must still run while provider configuration is

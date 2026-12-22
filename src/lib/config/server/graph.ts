@@ -1,6 +1,7 @@
 import process from "node:process";
 import { ConfigurationError, optionalGroup, readValue, requiredValue, requireConfigured, type EnvironmentValues } from "../shared";
 import { assertProviderEnvironment, getPortalOrigin } from "./appEnvironment";
+import { getDispatchRecipientConfiguration } from "./dispatchRecipients";
 
 export type GraphConfig = { tenantId: string; clientId: string; clientSecret: string; userEmail: string; folderName: string };
 const names = ["OUTLOOK_TENANT_ID", "OUTLOOK_CLIENT_ID", "OUTLOOK_CLIENT_SECRET", "OUTLOOK_USER_EMAIL", "OUTLOOK_FOLDER_NAME"] as const;
@@ -21,10 +22,15 @@ export function getGraphConfig(values: EnvironmentValues = process.env) {
 }
 export const requireGraphConfig = (values?: EnvironmentValues): GraphConfig => requireConfigured(getGraphConfig(values));
 
-export function graphDeliveryConfigurationError(values: EnvironmentValues = process.env, options: { includeOwnerRecipients?: boolean } = {}): ConfigurationError | null {
+export function graphDeliveryConfigurationError(values: EnvironmentValues = process.env, options: { includeOwnerRecipients?: boolean; includeDispatchRecipients?: boolean } = {}): ConfigurationError | null {
   const configuration = getGraphConfig(values);
   if (configuration.status !== "configured") return configuration.error;
-  try { getPortalOrigin(values); if (options.includeOwnerRecipients) getNotificationOwnerEmails(values); return null; }
+  try {
+    getPortalOrigin(values);
+    if (options.includeOwnerRecipients) getNotificationOwnerEmails(values);
+    if (options.includeDispatchRecipients) getDispatchRecipientConfiguration(values);
+    return null;
+  }
   catch (error) { return error instanceof ConfigurationError ? error : new ConfigurationError("CONFIG_INVALID", "app_environment"); }
 }
 

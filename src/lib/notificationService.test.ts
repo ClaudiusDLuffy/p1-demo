@@ -5,6 +5,7 @@ import { installSyntheticAppEnvironment } from "./config-test-support/syntheticA
 installSyntheticAppEnvironment();
 import {
   createDispatchNotificationPlan,
+  createReceivingDispatchNotification,
   createInvoicePaymentHoldNotificationPlan,
   createInvoiceReviewNotificationPlan,
   createWorkOrderPriorityEscalationNotificationPlan,
@@ -74,6 +75,45 @@ test("deduplicates repeated configured owner emails", () => {
     plan.internalRecipients.filter(email => email === "landryd@phospitality.com").length,
     1,
   );
+});
+
+test("configured dispatch extras are scoped to the exact assigned primary email", () => {
+  process.env.CONTRACTOR_DISPATCH_EXTRA_RECIPIENTS = JSON.stringify({
+    "dispatch@example.invalid": ["coordinator@example.invalid"],
+    "other@example.invalid": ["other-coordinator@example.invalid"],
+  });
+  const input = { workOrder, contractorAssigned: true, contractorName: "Synthetic contractor", contractorEmail: "dispatch@example.invalid" };
+  assert.deepEqual(createDispatchNotificationPlan(input, []).contractorRecipients, ["dispatch@example.invalid", "coordinator@example.invalid"]);
+  assert.deepEqual(createReceivingDispatchNotification(input).recipients, ["dispatch@example.invalid", "coordinator@example.invalid"]);
+  assert.deepEqual(createDispatchNotificationPlan({ ...input, contractorEmail: "unrelated@example.invalid" }, []).contractorRecipients, ["unrelated@example.invalid"]);
+  assert.deepEqual(createDispatchNotificationPlan({ ...input, contractorEmail: "other@example.invalid" }, []).contractorRecipients, ["other@example.invalid", "other-coordinator@example.invalid"]);
+  assert.deepEqual(createDispatchNotificationPlan({ ...input, contractorAssigned: false }, []).contractorRecipients, []);
+  assert.deepEqual(createDispatchNotificationPlan({ ...input, contractorEmail: null }, []).contractorRecipients, []);
+  assert.deepEqual(createDispatchNotificationPlan(input, ["owner@example.invalid"]).internalRecipients, ["owner@example.invalid"]);
+});
+
+test("dispatch recipients deduplicate normalized rules, the primary and legacy extras", () => {
+  process.env.CONTRACTOR_DISPATCH_EXTRA_RECIPIENTS = JSON.stringify({
+    " PRO.OPS.INC@GMAIL.COM ": ["pro.ops.inc@gmail.com", "SERVICE@PRO-OPSINC.COM", "coordinator@example.invalid", "COORDINATOR@example.invalid"],
+  });
+  const plan = createDispatchNotificationPlan({ workOrder, contractorAssigned: true, contractorEmail: "Pro.Ops.Inc@Gmail.com" }, []);
+  assert.deepEqual(plan.contractorRecipients, ["Pro.Ops.Inc@Gmail.com", "service@pro-opsinc.com", "coordinator@example.invalid"]);
+});
+
+test("configured extras do not enter invoice, priority or assignment-removal messages", () => {
+  process.env.CONTRACTOR_DISPATCH_EXTRA_RECIPIENTS = JSON.stringify({ "dispatch@example.invalid": ["coordinator@example.invalid"] });
+  const review = createInvoiceReviewNotificationPlan({ event: "rejected", recipients: ["dispatch@example.invalid"], invoice: { num: "SYNTHETIC", workOrderId: workOrder.id } });
+  const hold = createInvoicePaymentHoldNotificationPlan({ event: "placed", recipients: ["dispatch@example.invalid"], invoice: { num: "SYNTHETIC", workOrderId: workOrder.id }, actorName: "Synthetic staff", reason: "Synthetic reason" });
+  const removal = createWorkOrderAssignmentRemovalNotificationPlan({ recipientEmail: "dispatch@example.invalid", transitionType: "unassigned", workOrder });
+  const priority = createWorkOrderPriorityEscalationNotificationPlan({ workOrder, previousPriority: "p3", newPriority: "p1", sourceReceivedAt: "2026-12-23T00:00:00Z" }, ["owner@example.invalid"]);
+  for (const plan of [review, hold, removal]) assert.deepEqual(plan.recipients, ["dispatch@example.invalid"]);
+  assert.equal(priority.recipients.includes("coordinator@example.invalid"), false);
+});
+
+test("malformed routing cannot silently send only to the primary or affect unrelated templates", () => {
+  process.env.CONTRACTOR_DISPATCH_EXTRA_RECIPIENTS = "not-json";
+  assert.throws(() => createReceivingDispatchNotification({ workOrder, contractorEmail: "dispatch@example.invalid" }));
+  assert.doesNotThrow(() => createInvoiceReviewNotificationPlan({ event: "rejected", recipients: ["dispatch@example.invalid"], invoice: { num: "SYNTHETIC", workOrderId: workOrder.id } }));
 });
 
 test("priority escalation alerts remain internal and identify the operational change", () => {
