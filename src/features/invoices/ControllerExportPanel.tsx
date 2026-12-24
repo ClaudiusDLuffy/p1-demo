@@ -27,6 +27,7 @@ import { noticeOperator } from "../financial-notifications/contracts";
 import { invalidateFinancialNotices } from "../financial-notifications/queries";
 import { PAYMENT_HOLD_PAGE_SIZE, parsePaymentHoldPage, type PaymentHold } from "../../lib/paymentHoldPagination";
 import { useCursorPagination } from "../../lib/useCursorPagination";
+import InvoiceApprovalPanel from "../invoice-approvals/InvoiceApprovalPanel";
 
 type ControllerInvoice = {
   id: string;
@@ -625,6 +626,8 @@ export default function ControllerExportPanel({
                       </div>
                     ))}
                   </div>
+                  <InvoiceApprovalPanel profile={currentUser} batchId={batch.id}
+                    invoices={batch.items.map(item => ({ id: item.invoiceId, invoiceNumber: item.invoiceNumber }))} />
                 </article>
               );
             })}
