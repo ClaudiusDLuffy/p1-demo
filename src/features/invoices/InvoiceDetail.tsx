@@ -26,6 +26,7 @@ import { prepareInvoicePaymentHold } from "../../lib/financialNotificationComman
 import { safeFinancialNotificationCommandError } from "../../lib/financialNotificationCommandContracts";
 import { useDirectorySelection } from "../directory/queries";
 import { safeErrorMessage } from "../../lib/errors/normalizeUnknown";
+import InvoiceApprovalPanel from "../invoice-approvals/InvoiceApprovalPanel";
 
 export default function InvoiceDetail(props: any) {
   const { page, selectedInvoice, invoices, billingInvoices = [], workOrders, isManager, currentUser, setSelectedInvoice, onBack, backLabel = "Back to invoices", onOpenBillingInvoice, onEditRejected, doApproveInvoice, doDownloadInvoice, doDeleteInvoice, doRejectInvoice, doRetractInvoiceRejection, doCorrectInvoiceTotal, doPlaceInvoicePaymentHold, doReleaseInvoicePaymentHold, pdfBusy, fmt, loadingStates = {} } = props;
@@ -228,6 +229,7 @@ export default function InvoiceDetail(props: any) {
                 </div>
                 {isManager && <FinancialNoticeStatus key={inv.id} profile={currentUser} invoiceId={inv.id}
                   invoiceVersion={inv.invoiceVersion} reviewRevision={inv.reviewRevision} />}
+                {isManager && ["approved", "paid"].includes(inv.state) && <InvoiceApprovalPanel profile={currentUser} invoices={[inv]} />}
                 {paymentHoldError && !paymentHoldAction && <p role="alert">{paymentHoldError}</p>}
                 {paymentHoldBusy && !paymentHoldAction && <p role="status">Checking the current payment hold…</p>}
                 {paymentHoldAction && (

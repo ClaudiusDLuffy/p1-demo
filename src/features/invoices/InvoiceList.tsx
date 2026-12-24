@@ -28,6 +28,7 @@ import { ListExportControl } from "../list-export/ListExportControl";
 import { exportContractorInvoiceRows } from "../list-export/listExportReads";
 import { invoiceListCsv } from "../list-export/listExportCsv";
 import { directoryActorScope } from "../../lib/counts/queryKeys";
+import InvoiceApprovalPanel from "../invoice-approvals/InvoiceApprovalPanel";
 
 type InvoiceWorkOrderIdentity = {
   wot?: string | null;
@@ -353,6 +354,8 @@ export default function InvoiceList(props: any) {
                 </div>
               </div>
               <div style={{ marginBottom: 14 }}>
+                {isManager && <InvoiceApprovalPanel profile={currentUser}
+                  invoices={visibleInvoices.filter(invoice => ["approved", "paid"].includes(invoice.state))} />}
                 <ListExportControl label="Export contractor invoices list"
                   identity={JSON.stringify([directoryActorScope(currentUser), pagingSignature, search])}
                   enabled={page === "invoices" && !selectedInvoice && currentUser?.active === true}
